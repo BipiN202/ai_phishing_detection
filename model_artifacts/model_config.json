@@ -1,0 +1,20 @@
+{
+    "model_type": "LightGBM",
+    "threshold": 0.004917675695276323,
+    "tfidf_max_features": 5000,
+    "svd_components": 68,
+    "training_date": "2026-01-04T09:44:37.133910",
+    "metrics": {
+        "accuracy": 0.9844827586206897,
+        "precision": 0.9712793733681462,
+        "recall": 0.9815303430079155,
+        "f1": 0.9763779527559056,
+        "auc_roc": 0.998979726282859
+    },
+    "hyperparameters": {
+        "learning_rate": 0.1,
+        "min_data_in_leaf": 20,
+        "n_estimators": 200,
+        "num_leaves": 20
+    }
+}
