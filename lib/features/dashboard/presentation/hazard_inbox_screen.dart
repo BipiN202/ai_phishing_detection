@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../services/mail/mail_unified_manager.dart';
+import '../../../../services/hazard_api_service.dart';
 import '../../../../core/models/scan_result.dart';
-import '../../../../database/local_db.dart';
 import '../../../../core/widgets/ui/glass_container.dart';
 
 class HazardInboxScreen extends StatefulWidget {
@@ -35,16 +35,15 @@ class _HazardInboxScreenState extends State<HazardInboxScreen> {
 
   Future<void> _loadHazardEmails() async {
     setState(() => _isLoading = true);
-    final allScans = await LocalDB.instance.recentScans(limit: 50);
-    // Filter locally for Threats
-    final hazards = allScans
-        .map((s) => ScanResult.fromMap(s))
-        .where((email) => !email.isSafe)
+    
+    // Fetch quarantined emails from backend API
+    final hazardService = HazardApiService();
+    final hazardData = await hazardService.getHazardEmails();
+    
+    // Convert to ScanResult objects
+    final hazards = hazardData
+        .map((e) => ScanResult.fromHazardApi(e))
         .toList();
-
-    if (hazards.isEmpty) {
-        hazards.add(ScanResult.mockPhishing());
-    }
 
     if (mounted) {
       setState(() {

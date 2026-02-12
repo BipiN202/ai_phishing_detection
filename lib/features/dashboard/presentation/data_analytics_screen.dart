@@ -124,10 +124,10 @@ class _DataAnalyticsScreenState extends State<DataAnalyticsScreen> {
                    
                   Text('Recent Trends', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 16),
-                  GlassContainer(
+                  const GlassContainer(
                     borderRadius: 24,
-                    padding: const EdgeInsets.all(16),
-                    child: const Text('Phishing attempts have increased by 12% this week. Most threats mimic financial institutions.', style: const TextStyle(height: 1.5)),
+                    padding: EdgeInsets.all(16),
+                    child: Text('Phishing attempts have increased by 12% this week. Most threats mimic financial institutions.', style: TextStyle(height: 1.5)),
                   ),
                 ],
               ),

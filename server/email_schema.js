@@ -10,6 +10,7 @@
  *   subject     - string
  *   body        - string, plain text (combined or primary body)
  *   html_body   - string (optional)
+ *   urls        - array of strings, extracted URLs/links from email
  *   status      - 'SAFE' | 'QUARANTINED'
  *   risk_score  - number 0-100
  *   explanation - string, reason from phishing analysis
@@ -27,7 +28,7 @@ function ensureDir() {
 
 /**
  * Save one email record to storage (file-based; one JSON file per email).
- * @param {Object} record - { id, sender, recipient, subject, body, html_body?, status, risk_score, explanation, timestamp }
+ * @param {Object} record - { id, sender, recipient, subject, body, html_body?, urls?, status, risk_score, explanation, timestamp }
  */
 function saveEmailRecord(record) {
   ensureDir();

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import '../../models/email_message.dart';
-import '../../utils/url_extractor.dart'; // Assuming this exists from previous steps
+// Assuming this exists from previous steps
 
 /// Service responsible for securely ingesting emails into the application.
 /// 

@@ -35,7 +35,7 @@ class MailUnifiedManager extends ChangeNotifier {
   late MailProvider _currentProvider;
   String? _userEmail;
   List<EmailMessage> _inboxEmails = [];
-  bool _isSyncing = false;
+  final bool _isSyncing = false;
   String _syncStatus = 'Not syncing';
   StreamController<List<EmailMessage>>? _emailStreamController;
 

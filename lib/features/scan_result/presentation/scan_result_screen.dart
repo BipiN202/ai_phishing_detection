@@ -207,7 +207,7 @@ class ScanResultScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceVariant,
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             shape: BoxShape.circle,
           ),
           child: Icon(icon, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),

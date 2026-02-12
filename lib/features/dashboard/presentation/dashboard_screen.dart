@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../../../core/constants/app_constants.dart';
 import '../../../../database/local_db.dart';
 import '../../../../core/models/scan_result.dart';
 import '../../../../core/widgets/ui/glass_container.dart';
-import '../../../../core/widgets/ui/neumorphic_button.dart';
 import '../../../../core/widgets/ui/animated_ring.dart';
 import '../../compose/presentation/compose_screen.dart';
 import '../../history/presentation/history_screen.dart';

@@ -52,6 +52,38 @@ class ScanResult {
     );
   }
 
+  /// From backend GET /api/hazard email shape: id, sender, subject, body, status, risk_score, explanation, timestamp
+  /// Quarantined emails are marked as phishing/suspicious based on risk_score
+  factory ScanResult.fromHazardApi(Map<String, dynamic> map) {
+    final body = map['body'] as String? ?? '';
+    final timestampStr = map['timestamp'] as String? ?? DateTime.now().toIso8601String();
+    final riskScore = (map['risk_score'] as num?)?.toDouble() ?? 0;
+    final explanation = map['explanation'] as String? ?? '';
+    
+    // Determine risk level based on risk_score
+    RiskLevel riskLevel;
+    if (riskScore >= 70) {
+      riskLevel = RiskLevel.phishing;
+    } else if (riskScore >= 40) {
+      riskLevel = RiskLevel.suspicious;
+    } else {
+      riskLevel = RiskLevel.safe;
+    }
+    
+    return ScanResult(
+      id: map['id'] as String? ?? '',
+      subject: map['subject'] as String? ?? '(No Subject)',
+      body: body,
+      sender: map['sender'] as String? ?? 'Unknown',
+      riskLevel: riskLevel,
+      confidence: riskScore / 100,
+      riskFactors: explanation.isNotEmpty ? [explanation] : [],
+      suspiciousPhrases: [],
+      timestamp: DateTime.tryParse(timestampStr) ?? DateTime.now(),
+      snippet: body.length > 100 ? '${body.substring(0, 100)}...' : body,
+    );
+  }
+
   // DB Serialization
   factory ScanResult.fromMap(Map<String, dynamic> map) {
     return ScanResult(

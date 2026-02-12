@@ -54,7 +54,7 @@ class AppButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: isPrimary
             ? Theme.of(context).colorScheme.primary
-            : Theme.of(context).colorScheme.surfaceVariant,
+            : Theme.of(context).colorScheme.surfaceContainerHighest,
         foregroundColor: isPrimary
             ? Theme.of(context).colorScheme.onPrimary
             : Theme.of(context).colorScheme.onSurfaceVariant,
@@ -97,7 +97,7 @@ class RiskIndicator extends StatelessWidget {
     return Container(
       width: containerSize,
       height: containerSize,
-      padding: EdgeInsets.all(AppConstants.paddingMedium),
+      padding: const EdgeInsets.all(AppConstants.paddingMedium),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(AppConstants.borderRadiusLarge),
@@ -112,7 +112,7 @@ class RiskIndicator extends StatelessWidget {
             color: color,
           ),
           if (!isSmall) ...[
-            SizedBox(height: AppConstants.paddingMedium),
+            const SizedBox(height: AppConstants.paddingMedium),
             Text(
               riskText,
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -120,7 +120,7 @@ class RiskIndicator extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
             ),
-            SizedBox(height: AppConstants.paddingSmall),
+            const SizedBox(height: AppConstants.paddingSmall),
             Text(
               '${(confidence * 100).toStringAsFixed(1)}% Confidence',
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
@@ -129,7 +129,7 @@ class RiskIndicator extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
           ] else ...[
-            SizedBox(height: AppConstants.paddingSmall),
+            const SizedBox(height: AppConstants.paddingSmall),
             Text(
               riskText,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(

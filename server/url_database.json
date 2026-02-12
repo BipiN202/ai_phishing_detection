@@ -1,0 +1,16 @@
+{
+    "whitelist": [
+        "google.com",
+        "microsoft.com",
+        "github.com",
+        "stackoverflow.com",
+        "amazon.com",
+        "facebook.com",
+        "twitter.com",
+        "linkedin.com",
+        "apple.com",
+        "youtube.com"
+    ],
+    "blacklist": [],
+    "last_updated": "2026-02-09T16:52:21Z"
+}

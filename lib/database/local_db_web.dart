@@ -42,8 +42,11 @@ class LocalDB {
     };
     // replace if exists
     final idx = _emailsStore.indexWhere((e) => e['id'] == id);
-    if (idx >= 0) _emailsStore[idx] = rec;
-    else _emailsStore.insert(0, rec);
+    if (idx >= 0) {
+      _emailsStore[idx] = rec;
+    } else {
+      _emailsStore.insert(0, rec);
+    }
   }
 
   Future<List<Map<String, dynamic>>> inboxEmails({int limit = 100}) async {

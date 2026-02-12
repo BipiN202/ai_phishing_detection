@@ -94,47 +94,20 @@ class EmailDetailScreen extends StatelessWidget {
                         const SizedBox(height: 20),
                         
                         // 3. CONTENT BODY (Sandboxed)
-                        // In a real app, this would be a WebView. 
-                        // For Hazard mode, we disable interactions.
-                        GlassContainer(
-                          borderRadius: 20,
-                          padding: const EdgeInsets.all(20),
-                          opacity: isSafe ? 0.6 : 0.8, // Darker glass for hazard
-                          color: isSafe ? null : Colors.black.withOpacity(0.1),
-                          width: double.infinity,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                email.body,
-                                style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
-                              ),
-                              if (!isSafe) ...[
-                                const SizedBox(height: 30),
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: Colors.red.withOpacity(0.1),
-                                    border: Border.all(color: Colors.red.withOpacity(0.3)),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Row(
-                                    children: [
-                                      Icon(Icons.link_off, color: Colors.red),
-                                      SizedBox(width: 12),
-                                      Expanded(
-                                        child: Text(
-                                          'Links and attachments are disabled in Hazard Zone.',
-                                          style: TextStyle(color: Colors.red, fontSize: 13, fontWeight: FontWeight.bold),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
+                        // For Hazard mode, hide content by default for safety
+                        _EmailBodySection(email: email, isSafe: isSafe),
+                        
+                        // 4. URLs Section (if any suspicious URLs)
+                        if (!isSafe && email.suspiciousPhrases.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          _SuspiciousUrlsSection(urls: email.suspiciousPhrases),
+                        ],
+                        
+                        // 5. Risk Explanation
+                        if (!isSafe && email.riskFactors.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          _RiskExplanationSection(riskFactors: email.riskFactors),
+                        ],
                       ],
                     ),
                   ),
@@ -340,3 +313,272 @@ class EmailDetailScreen extends StatelessWidget {
     );
   }
 }
+
+// Stateful widget for email body with content reveal option
+class _EmailBodySection extends StatefulWidget {
+  final ScanResult email;
+  final bool isSafe;
+
+  const _EmailBodySection({required this.email, required this.isSafe});
+
+  @override
+  State<_EmailBodySection> createState() => _EmailBodySectionState();
+}
+
+class _EmailBodySectionState extends State<_EmailBodySection> {
+  bool _contentRevealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassContainer(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(20),
+      opacity: widget.isSafe ? 0.6 : 0.8,
+      color: widget.isSafe ? null : Colors.black.withOpacity(0.1),
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.isSafe) ...[
+            Text(
+              widget.email.body,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
+            ),
+          ] else ...[
+            // Hazard mode: hide content by default
+            if (!_contentRevealed) ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.1),
+                  border: Border.all(color: Colors.red.withOpacity(0.3)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(Icons.visibility_off, color: Colors.red, size: 48),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Content Hidden for Your Safety',
+                      style: TextStyle(
+                        color: Colors.red,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'This email contains suspicious content. Viewing it may expose you to phishing attempts.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.red.withOpacity(0.8),
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Row(
+                              children: [
+                                Icon(Icons.warning, color: Colors.red),
+                                SizedBox(width: 8),
+                                Text('Reveal Content?'),
+                              ],
+                            ),
+                            content: const Text(
+                              'Are you sure you want to view this suspicious content? '
+                              'Do not click any links or download attachments.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, false),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: const Text(
+                                  'Show Anyway',
+                                  style: TextStyle(color: Colors.red),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirm == true) {
+                          setState(() => _contentRevealed = true);
+                        }
+                      },
+                      icon: const Icon(Icons.visibility, color: Colors.red),
+                      label: const Text(
+                        'Show Content Anyway',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else ...[
+              // Content revealed
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.1),
+                  border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.warning_amber, color: Colors.orange, size: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Viewing suspicious content - Do not click links',
+                        style: TextStyle(color: Colors.orange, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              SelectableText(
+                widget.email.body,
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// Widget to display suspicious URLs as non-clickable text with warnings
+class _SuspiciousUrlsSection extends StatelessWidget {
+  final List<String> urls;
+
+  const _SuspiciousUrlsSection({required this.urls});
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassContainer(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(20),
+      opacity: 0.8,
+      color: Colors.red.withOpacity(0.05),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.link_off, color: Colors.red),
+              const SizedBox(width: 8),
+              Text(
+                'Suspicious URLs Detected',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Colors.red,
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...urls.take(5).map((url) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.1),
+                    border: Border.all(color: Colors.red.withOpacity(0.3)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.dangerous, color: Colors.red, size: 16),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SelectableText(
+                          url,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                            color: Colors.red,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )),
+          if (urls.length > 5) ...[
+            Text(
+              '+ ${urls.length - 5} more suspicious URLs',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.red.withOpacity(0.7),
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// Widget to display risk explanation
+class _RiskExplanationSection extends StatelessWidget {
+  final List<String> riskFactors;
+
+  const _RiskExplanationSection({required this.riskFactors});
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassContainer(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(20),
+      opacity: 0.8,
+      color: Colors.orange.withOpacity(0.05),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline, color: Colors.orange),
+              const SizedBox(width: 8),
+              Text(
+                'Why This Email Is Suspicious',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Colors.orange,
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...riskFactors.map((factor) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('• ', style: TextStyle(color: Colors.orange)),
+                    Expanded(
+                      child: Text(
+                        factor,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )),
+        ],
+      ),
+    );
+  }
+}
+

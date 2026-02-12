@@ -1,0 +1,142 @@
+{
+    "paypal": {
+        "legitimate_domains": [
+            "paypal.com",
+            "paypal.me",
+            "paypalobjects.com"
+        ],
+        "brand_keywords": [
+            "paypal",
+            "pay pal"
+        ],
+        "common_typos": [
+            "paypa1",
+            "paypai",
+            "paypaI",
+            "paypa-l",
+            "paypa1l",
+            "paypall"
+        ]
+    },
+    "google": {
+        "legitimate_domains": [
+            "google.com",
+            "gmail.com",
+            "gstatic.com",
+            "googleapis.com",
+            "googleusercontent.com"
+        ],
+        "brand_keywords": [
+            "google",
+            "gmail"
+        ],
+        "common_typos": [
+            "g00gle",
+            "gooogle",
+            "googIe",
+            "goog1e",
+            "gogle"
+        ]
+    },
+    "microsoft": {
+        "legitimate_domains": [
+            "microsoft.com",
+            "outlook.com",
+            "live.com",
+            "office.com",
+            "onedrive.live.com",
+            "sharepoint.com"
+        ],
+        "brand_keywords": [
+            "microsoft",
+            "outlook",
+            "onedrive",
+            "office 365"
+        ],
+        "common_typos": [
+            "micros0ft",
+            "microsft",
+            "micosoft",
+            "onedrive-docs",
+            "onedrive-support"
+        ]
+    },
+    "amazon": {
+        "legitimate_domains": [
+            "amazon.com",
+            "amazonaws.com",
+            "cloudfront.net"
+        ],
+        "brand_keywords": [
+            "amazon",
+            "aws"
+        ],
+        "common_typos": [
+            "amaz0n",
+            "amazom",
+            "arnazon",
+            "amazon-secure"
+        ]
+    },
+    "apple": {
+        "legitimate_domains": [
+            "apple.com",
+            "icloud.com",
+            "me.com",
+            "mac.com"
+        ],
+        "brand_keywords": [
+            "apple",
+            "icloud",
+            "itunes",
+            "app store"
+        ],
+        "common_typos": [
+            "app1e",
+            "appl3",
+            "apple-support",
+            "icloud-secure"
+        ]
+    },
+    "facebook": {
+        "legitimate_domains": [
+            "facebook.com",
+            "fb.com",
+            "fbcdn.net"
+        ],
+        "brand_keywords": [
+            "facebook",
+            "fb"
+        ],
+        "common_typos": [
+            "faceb00k",
+            "facebok",
+            "facebook-security"
+        ]
+    },
+    "bank": {
+        "legitimate_domains": [],
+        "brand_keywords": [
+            "bank",
+            "banking",
+            "account",
+            "credit card",
+            "debit card"
+        ],
+        "common_typos": []
+    },
+    "github": {
+        "legitimate_domains": [
+            "github.com",
+            "github.io"
+        ],
+        "brand_keywords": [
+            "github"
+        ],
+        "common_typos": [
+            "githb",
+            "gith-ub",
+            "github-secure"
+        ]
+    }
+}

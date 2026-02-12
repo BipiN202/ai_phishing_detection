@@ -70,7 +70,9 @@ class EmailFetchService {
   String _decodeBase64UrlSafe(String input) {
     // Gmail uses URL-safe base64 with - and _
     String normalized = input.replaceAll('-', '+').replaceAll('_', '/');
-    while (normalized.length % 4 != 0) normalized += '=';
+    while (normalized.length % 4 != 0) {
+      normalized += '=';
+    }
     final bytes = base64.decode(normalized);
     return utf8.decode(bytes);
   }

@@ -26,7 +26,7 @@ class AppTheme {
         error: statusRed,
         surface: Colors.white, // Will be overridden by Glass effects often
         onSurface: Color(0xFF2D3142), // Dark Blue Grey
-        surfaceVariant: Color(0xFFE8EAF6),
+        surfaceContainerHighest: Color(0xFFE8EAF6),
         onSurfaceVariant: Color(0xFF5C5F7A),
         outline: Color(0xFFB0B3C7),
       ),
@@ -90,7 +90,7 @@ class AppTheme {
         error: Color(0xFFEF5350),
         surface: Color(0xFF252741),
         onSurface: Colors.white,
-        surfaceVariant: Color(0xFF2F3252),
+        surfaceContainerHighest: Color(0xFF2F3252),
         onSurfaceVariant: Colors.white70,
         outline: Color(0xFF4A4E69),
       ),

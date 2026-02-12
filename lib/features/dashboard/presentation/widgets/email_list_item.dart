@@ -21,7 +21,7 @@ class EmailListItem extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.symmetric(
+        padding: const EdgeInsets.symmetric(
           vertical: 12.0, 
           horizontal: AppConstants.paddingMedium
         ),
@@ -42,7 +42,7 @@ class EmailListItem extends StatelessWidget {
                 size: 24,
               ),
             ),
-            SizedBox(width: AppConstants.paddingMedium),
+            const SizedBox(width: AppConstants.paddingMedium),
             
             // Content
             Expanded(
