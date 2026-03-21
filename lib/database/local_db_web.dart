@@ -99,4 +99,12 @@ class LocalDB {
     // Return copy to avoid mutation issues
     return _mockStore.take(limit).toList();
   }
+
+  Future<void> deleteScanById(String id) async {
+    _mockStore.removeWhere((row) => (row['id'] ?? '').toString() == id);
+  }
+
+  Future<void> clearScanHistory() async {
+    _mockStore.clear();
+  }
 }

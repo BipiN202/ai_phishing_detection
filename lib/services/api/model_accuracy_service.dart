@@ -1,5 +1,6 @@
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import '../../core/config/api_config.dart';
 
 /// Model accuracy metrics from the server
 class ModelAccuracyMetrics {
@@ -54,7 +55,7 @@ class ModelAccuracyService {
   ModelAccuracyService._privateConstructor();
   static final ModelAccuracyService instance = ModelAccuracyService._privateConstructor();
 
-  final String _baseUrl = 'http://localhost:3000';
+  final String _baseUrl = ApiConfig.baseUrl;
   ModelAccuracyMetrics? _cachedMetrics;
   DateTime? _lastFetch;
 

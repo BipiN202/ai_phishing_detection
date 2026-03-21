@@ -3,6 +3,11 @@ const express = require('express');
 const { Resend } = require('resend');
 const cors = require('cors');
 const bodyParser = require('body-parser');
+const session = require('express-session');
+
+// Gmail OAuth routes
+const authGoogleRouter = require('./routes/auth_google');
+const gmailFetchRouter = require('./routes/gmail_fetch');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -15,12 +20,23 @@ const quarantineStore = require('./quarantine_store');
 const { saveEmailRecord, listEmailRecords } = require('./email_schema');
 
 // Middleware
-app.use(cors());
+app.use(cors({ origin: true, credentials: true }));
 app.use(bodyParser.json());
+
+// Session middleware (required for OAuth state + user session)
+app.use(session({
+  secret: process.env.SESSION_SECRET || 'ai_phishing_fallback_secret',
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: false, maxAge: 24 * 60 * 60 * 1000 }, // 1 day
+}));
+
+// ─── Google OAuth & Gmail Routes ────────────────────────────────────────────
+app.use('/auth', authGoogleRouter);
+app.use('/api/gmail', gmailFetchRouter);
 
 // Routes
 
-// GET /api/inbox — list emails that passed phishing check (SAFE), for app to display
 app.get('/api/inbox', (req, res) => {
   try {
     const all = listEmailRecords();
@@ -28,6 +44,18 @@ app.get('/api/inbox', (req, res) => {
     res.status(200).json({ emails: inbox });
   } catch (err) {
     console.error('Error listing inbox:', err);
+    res.status(500).json({ error: 'internal_error' });
+  }
+});
+
+// GET /api/hazard — list emails that failed phishing check (QUARANTINED), for app to display
+app.get('/api/hazard', (req, res) => {
+  try {
+    const all = listEmailRecords();
+    const hazard = all.filter(e => e.status !== 'SAFE').sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+    res.status(200).json({ emails: hazard });
+  } catch (err) {
+    console.error('Error listing hazard:', err);
     res.status(500).json({ error: 'internal_error' });
   }
 });
@@ -122,8 +150,8 @@ app.post('/webhook/inbound-email', async (req, res) => {
     // Phishing processing: pass to existing detection (or placeholder)
     // Placeholder: if no scanner, use analyzeEmailForWebhook({ subject, text: bodyForScan, html: htmlBody })
     const emailForScan = { subject, text: bodyForScan, html: htmlBody, from: sender };
-    const analysis = analyzeEmail(emailForScan); // Get full analysis to access URLs
-    const { risk_score, classification, explanation } = analyzeEmailForWebhook(emailForScan);
+    const analysis = await analyzeEmail(emailForScan); // Get full analysis to access URLs
+    const { risk_score, classification, explanation } = await analyzeEmailForWebhook(emailForScan);
 
     // Generate id and timestamp
     const id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
@@ -161,6 +189,60 @@ app.post('/webhook/inbound-email', async (req, res) => {
     return res.status(200).json({ status: 'accepted', id, risk_score, classification, explanation });
   } catch (err) {
     console.error('Error processing /webhook/inbound-email:', err && err.message);
+    return res.status(500).json({ error: 'internal_error' });
+  }
+});
+
+// POST /api/retest-email — re-run phishing analysis for a selected email
+app.post('/api/retest-email', async (req, res) => {
+  try {
+    const { id, sender, subject, body, html_body } = req.body || {};
+    if (!sender || !subject || (!body && !html_body)) {
+      return res.status(400).json({ error: 'validation_failed', message: 'Required: sender, subject, and body/html_body' });
+    }
+
+    const emailForScan = {
+      from: sender,
+      subject,
+      text: body || '',
+      html: html_body || ''
+    };
+
+    const analysis = await analyzeEmail(emailForScan);
+    const { risk_score, classification, explanation } = await analyzeEmailForWebhook(emailForScan);
+    const status = classification === 'PHISHING' ? 'QUARANTINED' : 'SAFE';
+
+    const existing = id
+      ? listEmailRecords().find((e) => e.id === id)
+      : null;
+    const recordId = existing?.id || id || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8));
+
+    const updated = {
+      ...(existing || {}),
+      id: recordId,
+      sender,
+      subject,
+      body: body || '',
+      html_body: html_body || undefined,
+      urls: analysis.urls || [],
+      status,
+      risk_score,
+      explanation,
+      retested_at: new Date().toISOString(),
+      timestamp: existing?.timestamp || new Date().toISOString(),
+    };
+
+    saveEmailRecord(updated);
+    return res.status(200).json({
+      id: recordId,
+      risk_score,
+      classification,
+      explanation,
+      urls: updated.urls,
+      status
+    });
+  } catch (err) {
+    console.error('Error processing /api/retest-email:', err && err.message);
     return res.status(500).json({ error: 'internal_error' });
   }
 });

@@ -1,6 +1,7 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart';
+import '../core/config/api_config.dart';
 
 /// Fetches quarantined emails (HAZARD) from the backend GET /api/hazard.
 /// Uses same base URL as inbox service: Android emulator 10.0.2.2:3000, else localhost:3000.
@@ -8,10 +9,7 @@ class HazardApiService {
   final String baseUrl;
 
   HazardApiService({String? baseUrl})
-      : baseUrl = baseUrl ??
-            (defaultTargetPlatform == TargetPlatform.android
-                ? 'http://10.0.2.2:3000'
-                : 'http://localhost:3000');
+      : baseUrl = baseUrl ?? ApiConfig.baseUrl;
 
   /// GET /api/hazard — returns list of quarantined emails (QUARANTINED status).
   /// Response: { "emails": [ { id, sender, subject, body, status, risk_score, explanation, timestamp, urls, ... } ] }

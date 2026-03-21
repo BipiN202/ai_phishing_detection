@@ -1,0 +1,1940 @@
+﻿--- Notebook: data\email-phising.ipynb ---
+import os
+from tqdm import tqdm
+from tqdm.notebook import tqdm_notebook
+
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import matplotlib.pyplot as plt
+
+import email
+import email.policy
+
+import re
+import nltk
+import string
+import gensim
+from sklearn.svm import SVC
+from nltk.corpus import stopwords
+from nltk.util import ngrams
+from wordcloud import WordCloud
+from bs4 import BeautifulSoup
+from sklearn.model_selection import RandomizedSearchCV, RepeatedStratifiedKFold, train_test_split
+from sklearn.metrics import (accuracy_score,
+                             f1_score,
+                             recall_score,
+                             precision_score,
+                             roc_auc_score, 
+                             roc_curve)
+
+# ------------------------
+
+nltk.download('stopwords')
+tqdm_notebook.pandas()
+
+ham_mail_dir = '../input/ham-and-spam-dataset/ham/'
+spam_mail_dir = '../input/ham-and-spam-dataset/spam/'
+
+# ------------------------
+
+def Data_inputs():
+    ham_mail = []
+    for file in tqdm(os.listdir(ham_mail_dir)):
+        with open(ham_mail_dir+file, 'rb') as f:
+            ham_mail.append(email.parser.BytesParser(policy=email.policy.default).parse(f))
+            
+    spam_mail = []
+    for file in tqdm(os.listdir(spam_mail_dir)):
+        with open(spam_mail_dir+file, 'rb') as f:
+            spam_mail.append(email.parser.BytesParser(policy=email.policy.default).parse(f))
+            
+    return ham_mail, spam_mail
+
+ham_mail, spam_mail = Data_inputs()
+
+# ------------------------
+
+def filtering(text):
+    
+    soup = BeautifulSoup(text, 'html.parser')
+    text = soup.text.replace('\n\n', '')
+    
+    punc = ''
+    for word in text:
+        if word not in string.punctuation:
+            punc = punc+word
+    
+    words = [word for word in punc.split(' ') if word not in set(stopwords.words('english')) ]
+    
+    ans = ''
+    for word in words:
+        if ( len(word) > 2 ):
+            ans = ans+word+' '
+    
+    text = ans    
+    text = text.lower()
+    text = re.sub(r're\S+', '', text)
+    text = re.sub(r'\n\S+', '', text)
+    text = re.sub(r'[0-9]', '', text)
+    return text[:-1]
+
+def Preprocessing(ham_mail, spam_mail):
+    ham_mail_sub = []
+    spam_mail_sub = []
+    
+    for email in tqdm(ham_mail):
+        ham_mail_sub.append(email['Subject'])
+        
+    for email in tqdm(spam_mail):
+        spam_mail_sub.append(str(email['Subject']))
+        
+    fltr_h_mail = []
+    fltr_s_mail = []
+        
+    for sub in tqdm(ham_mail_sub):
+        fltr_h_mail.append(filtering(sub))
+
+    for sub in tqdm(spam_mail_sub):
+        fltr_s_mail.append(filtering(sub))
+    
+    return fltr_h_mail, fltr_s_mail
+
+def frame(pro_h_mail_, pro_s_mail_):
+    np_ham = np.array(processed_ham_mail)
+    np_spam = np.array(processed_spam_mail)
+    features = np.concatenate([np_ham, np_spam])
+
+    ham_tar = np.zeros(shape=(2551, ), dtype=np.int8)
+    spam_tar = np.ones(shape=(501, ), dtype=np.int8)
+    tar = np.concatenate([ham_tar, spam_tar])
+    
+    return pd.DataFrame({'text':features, 'target':tar})
+
+processed_ham_mail, processed_spam_mail = Preprocessing(ham_mail, spam_mail)
+
+# ------------------------
+
+def frame(pro_h_mail_, pro_s_mail_):
+    np_ham = np.array(processed_ham_mail)
+    np_spam = np.array(processed_spam_mail)
+    features = np.concatenate([np_ham, np_spam])
+
+    ham_tar = np.zeros(shape=np_ham.shape, dtype=np.int8)
+    spam_tar = np.ones(shape=np_spam.shape, dtype=np.int8)
+    tar = np.concatenate([ham_tar, spam_tar])
+    
+    return pd.DataFrame({'subject':features, 'target':tar})
+
+df = frame(processed_ham_mail, processed_spam_mail)
+df.tail()
+
+# ------------------------
+
+def WordClouds_():
+    spam_mails = df.query("target==1").subject
+    spam_mails_text = spam_mails.str.cat(sep=" ")
+
+    ham_mail = df.query("target==0").subject
+    ham_mail_text = ham_mail.str.cat(sep=" ")
+    
+    word_cloud = WordCloud(stopwords=stopwords.words('english'), background_color='white' ,max_words=100).generate(spam_mails_text)
+    plt.figure(figsize=(20, 8))
+    plt.imshow(word_cloud, interpolation='bilinear')
+    plt.title('Spam Mail tweets')
+    plt.axis('off')
+    
+    word_cloud = WordCloud(stopwords=stopwords.words('english'), background_color='white', max_words=100).generate(ham_mail_text)
+    plt.figure(figsize=(20, 8))
+    plt.imshow(word_cloud, interpolation='bilinear')
+    plt.title('Ham Mail tweets')
+    plt.axis('off')
+    plt.show()
+    
+WordClouds_()
+
+# ------------------------
+
+def tokenize_text(text):
+    token_list = []
+    for sent in nltk.sent_tokenize(text):
+        for word in nltk.word_tokenize(sent):
+            if ( len (word ) < 2 ):
+                continue
+            token_list.append(word)
+    return token_list
+
+train_tagged = df.progress_apply(lambda r:gensim.models.doc2vec.TaggedDocument(tokenize_text(r['subject']), [r['target']]), axis=1)
+
+# ------------------------
+
+def doc_2_vec_model(train_tagged_):
+    train_set = []
+    for tag in tqdm(train_tagged):
+        train_set.append(tag)
+
+    dbow_model = gensim.models.doc2vec.Doc2Vec(vector_size=200, min_count=2, epochs=30)
+    dbow_model.build_vocab([x for x in tqdm(train_set)])
+    dbow_model.train(train_set, total_examples=len(train_set), epochs=50)
+    return train_set, dbow_model
+
+def vector_for_learning(model, input_docs):
+    sents = input_docs
+    feature_vectors, target = zip(*[(model.infer_vector(doc.words, steps=20), doc.tags[0]) for doc in tqdm(sents) ])
+    return feature_vectors, target
+
+train_ds, dbow_model = doc_2_vec_model(train_tagged)
+x, y = vector_for_learning(dbow_model, train_ds)
+x = np.array(x)
+y = np.array(y)
+
+# ------------------------
+
+def _model_selection():
+    model = SVC()
+    hyper_params = dict( kernel = ['poly', 'rbf', 'sigmoid'],
+                    C = [50, 10, 1.0, 0.1, 0.01],
+                    gamma = ['scale']  )
+
+    search = RandomizedSearchCV(model, hyper_params, cv=RepeatedStratifiedKFold(n_splits=10, n_repeats=3, random_state=1))
+    search.fit(x, y)
+    print('The Best Parameters of the Model is {}'.format(search.best_params_))
+    print('The Best Score of the Model is {}'.format(search.best_score_))
+    
+_model_selection()
+
+# ------------------------
+
+def fit_metrics():
+    model = SVC(kernel='rbf', gamma='scale', C=10, probability=True)
+    x_train, x_valid, y_train, y_valid = train_test_split(x, y, test_size=0.2, random_state=42)
+    model.fit(x_train, y_train)
+    
+    print('Accuracy Score : {}'.format(accuracy_score(y_valid, model.predict(x_valid))))
+    print('f1 Score : {}'.format(f1_score(y_valid, model.predict(x_valid))))
+    print('Precision Score : {}'.format(precision_score(y_valid, model.predict(x_valid))))
+    print('Recall Score : {}'.format(recall_score(y_valid, model.predict(x_valid))))
+    
+    lr_probs = roc_auc_score(y_valid, model.predict(x_valid))
+    print('RoC Score : {}'.format(lr_probs))
+
+    lr_probs = model.predict_proba(x_valid)
+    lr_probs = lr_probs[:, 1]
+    fpr, tpr, _ = roc_curve(y_valid, lr_probs)
+    
+    plt.figure(figsize=(10,10))
+    plt.plot(fpr, tpr)
+    plt.xlabel('False Positive Rate')
+    plt.ylabel('True Positive Rate')
+    plt.legend()
+    plt.show()
+    
+fit_metrics()
+
+# ------------------------
+
+--- Notebook: data\phishing-emails.ipynb ---
+import os
+import email
+from email.policy import default
+import tensorflow as tf
+import tensorflow_hub as hub
+import tensorflow_text
+import os
+import re
+import pandas as pd
+from tqdm import tqdm
+import random 
+import numpy as np 
+import re
+import mailbox
+from bs4 import BeautifulSoup
+from sklearn.metrics import confusion_matrix ,accuracy_score,\
+precision_recall_fscore_support, classification_report 
+import matplotlib.pyplot as plt
+import warnings 
+warnings.filterwarnings('ignore')
+
+
+# ------------------------
+
+# checking for gpu 
+
+!nvidia-smi -L
+
+# ------------------------
+
+# installing packages
+!pip freeze > kaggle_image_requirements.txt
+!pip install tensorflow-text
+
+
+# ------------------------
+
+
+def extract_message_bodies(text):
+    # Split the text by the pattern that typically indicates the start of a new email
+    messages = re.split(r'From r\s+', text)
+    
+    # Define a pattern to match the email headers which are typically followed by a blank line
+    header_pattern = re.compile(r'(.*?)\n\n', re.DOTALL)
+    
+    phishing_messages_1 = []
+    
+    for message in messages:
+        if not message.strip():
+            continue
+        
+        # Find the header and remove it to get the body
+        header_match = header_pattern.match(message)
+        if header_match:
+            body = message[header_match.end():].strip()
+        else:
+            # If no header match is found, treat the whole message as the body
+            body = message.strip()
+        
+        phishing_messages_1.append(body)
+    
+    return phishing_messages_1
+
+
+with open('/kaggle/input/fraudulent-email-corpus/fradulent_emails.txt',encoding='latin1') as f : 
+    text=f.read()
+# Extract message bodies
+phishing_messages_1 = extract_message_bodies(text)
+
+# Print the message bodies to verify
+# for idx, body in enumerate(message_bodies):
+#     print(f"Message {idx + 1} Body:\n{body}\n{'-'*50}\n")
+
+
+# ------------------------
+
+print(f'{len(phishing_messages_1)} messages were extracted from file fradulent_emails.txt')
+
+# ------------------------
+
+print('random message extracted from fradulent_emails.txt : \n','#'*100)
+random.choice(phishing_messages_1)
+
+# ------------------------
+
+## getting ham data from email-spam-dataset-extended  dataset 
+
+# Directory containing the email files
+directory_ham = '/kaggle/input/email-spam-dataset-extended/ham_zipped/main_ham'
+
+# List to store the message bodies
+ham_messages = []
+
+# Function to extract the body from an email message
+def extract_body(msg):
+    if msg.is_multipart():
+        for part in msg.walk():
+            content_type = part.get_content_type()
+            content_disposition = str(part.get("Content-Disposition"))
+
+            # Skip attachments and just get the plain text part
+            if "attachment" not in content_disposition:
+                if content_type == "text/plain":
+                    return part.get_payload(decode=True).decode(errors='replace')
+    else:
+        return msg.get_payload(decode=True).decode(errors='replace')
+
+# Function to read file content in binary mode and decode it
+def read_file_in_binary(file_path):
+    with open(file_path, 'rb') as file:
+        return file.read()
+
+# Function to decode the binary content using different encodings
+def decode_content(binary_content):
+    encodings = ['utf-8', 'latin1', 'ascii']
+    for enc in encodings:
+        try:
+            return binary_content.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return binary_content.decode('latin1', errors='replace')  # fallback to 'latin1' with replacement
+
+# Read all files in the directory
+for filename in os.listdir(directory_ham):
+    file_path = os.path.join(directory_ham, filename)
+    
+    # Read the file content in binary mode
+    binary_content = read_file_in_binary(file_path)
+    
+    # Decode the binary content
+    email_content = decode_content(binary_content)
+    
+    # Parse the email content
+    msg = email.message_from_string(email_content, policy=default)
+    
+    # Extract the message body
+    body = extract_body(msg)
+    
+    # Append the body to the list
+    if body:
+        ham_messages.append(body)
+
+# Now message_bodies contains all the email message bodies
+print(f'Total ham messages extracted: {len(ham_messages)} from email-spam-dataset-extended/ham_zipped/main_ham')
+
+
+# ------------------------
+
+print('a random message from ham messages extracted from email-spam-dataset-extended/ham_zipped/main_ham/ :\n','#'*100)
+print(f'{random.choice(ham_messages)}')
+
+# ------------------------
+
+
+## getting phishing data from email-spam-dataset-extended 
+
+# Directory containing the email files
+directory_spam = '/kaggle/input/email-spam-dataset-extended/spam_zipped/main_spam'
+
+# List to store the message bodies
+phishing_messages_2 = []
+
+# Function to extract the body from an email message
+def extract_body_from_spam(msg):
+    if msg.is_multipart():
+        for part in msg.walk():
+            content_type = part.get_content_type()
+            content_disposition = str(part.get("Content-Disposition"))
+
+            # Skip attachments and just get the plain text part
+            if "attachment" not in content_disposition:
+                if content_type == "text/plain":
+                    return part.get_payload(decode=True).decode(errors='replace')
+    else:
+        return msg.get_payload(decode=True).decode(errors='replace')
+
+# Function to read file content in binary mode and decode it
+def read_file_in_binary(file_path):
+    with open(file_path, 'rb') as file:
+        return file.read()
+
+# Function to decode the binary content using different encodings
+def decode_content(binary_content):
+    encodings = ['utf-8', 'latin1', 'ascii']
+    for enc in encodings:
+        try:
+            return binary_content.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return binary_content.decode('latin1', errors='replace')  # fallback to 'latin1' with replacement
+
+# Read all files in the directory
+for filename in os.listdir(directory_spam):
+    file_path = os.path.join(directory_spam, filename)
+    
+    # Read the file content in binary mode
+    binary_content = read_file_in_binary(file_path)
+    
+    # Decode the binary content
+    email_content = decode_content(binary_content)
+    
+    # Parse the email content
+    msg = email.message_from_string(email_content, policy=default)
+    
+    # Extract the message body
+    body = extract_body_from_spam(msg)
+    
+    # Append the body to the list
+    if body:
+        phishing_messages_2.append(body)
+
+# Now message_bodies contains all the email message bodies
+print(f'Total phishing messages extracted {len(phishing_messages_2)} from email-spam-dataset-extended/spam_zipped/main_spam')
+
+
+# ------------------------
+
+print('a random message from spam messages extracted from email-spam-dataset-extended/spam_zipped/main_spam/:\n','#'*100)
+print(f'{random.choice(phishing_messages_2)}') 
+
+# ------------------------
+
+## getting meassages from html like messages using beatiful soup 
+
+def extract_message_body(message):
+    soup = BeautifulSoup(message, 'html.parser')
+    body = soup.get_text(separator='\n')
+    return body.strip()
+
+# List of messages
+phishing_messages_3=[]
+for ph_message in phishing_messages_2 : 
+    phishing_messages_3.append(extract_message_body(ph_message))
+
+# ------------------------
+
+print('a random phishing message from messages extracted from file in directory email-spam-dataset-extended/spam_zipped/main_spam:\n','#'*100)
+print(f'{random.choice(phishing_messages_3)}')
+
+# ------------------------
+
+## getting data from phishingemaildetection dataset 
+
+# Path to the mbox file
+legal_emails_file = '/kaggle/input/phishingemaildetection/emails-enron-legal-mails.mbox'
+
+# List to store the message bodies
+legal_emils = []
+
+# Function to extract the body from an email message
+def extract_body_from_legal(msg):
+    if msg.is_multipart():
+        for part in msg.walk():
+            content_type = part.get_content_type()
+            content_disposition = str(part.get("Content-Disposition"))
+
+            # Skip attachments and just get the plain text part
+            if "attachment" not in content_disposition:
+                if content_type == "text/plain":
+                    return part.get_payload(decode=True).decode('utf-8', errors='replace')
+    else:
+        return msg.get_payload(decode=True).decode('utf-8', errors='replace')
+
+# Open the mbox file
+mbox = mailbox.mbox(legal_emails_file)
+
+# Iterate through each message in the mbox file
+for msg in mbox:
+    # Extract the message body
+    body = extract_body_from_legal(msg)
+    
+    # Append the body to the list
+    if body:
+        legal_emils.append(body)
+
+# Now message_bodies contains all the email message bodies
+print(f'Total benign messages extracted from  emails-enron-legal-mails.mbox : {len(legal_emils)} message')
+
+
+
+# ------------------------
+
+# let's have a look on legal messages extracted from emails-enron-legal-mails.mbox
+print('A random sample of benign messages exracted from  emails-enron-legal-mails.mbox:\n','-'*100)
+for message in random.sample(legal_emils,2): 
+    print(message,'\n\n\n','#'*100)
+
+
+# ------------------------
+
+## cleaning legal_eamils list to get message bodies 
+
+def clean_legal_email_body(email):
+    # Remove forwarded or replied metadata
+    email = re.sub(r'(--+ Forwarded by .* --+|--+ Original Message --+|--+ Reply Separator --+)', '', email, flags=re.IGNORECASE)
+    # Remove email headers (To, From, Cc, etc.)
+    email = re.sub(r'(^|\n)(From|To|Cc|Subject|Bcc):.*(\n|$)', '', email, flags=re.IGNORECASE)
+    # Remove metadata that appears after the body
+    email = re.sub(r'(\n\n.*(On .* wrote:|Sent from my .*|From: .*|Subject: .*|\[Quoted text hidden\]))', '', email, flags=re.IGNORECASE)
+    # Remove leading and trailing whitespace
+    email = email.strip()
+    return email
+
+def extract_and_clean_legal_emails(email_list):
+    cleaned_bodies = []
+    for email in email_list:
+        cleaned_body = clean_legal_email_body(email)
+        cleaned_bodies.append(cleaned_body)
+    return cleaned_bodies
+
+# creating a list of cleaned messages 
+legal_emils_cleaned=extract_and_clean_legal_emails(legal_emils)
+
+# ------------------------
+
+# lets have a look on sample of cleaned legal emails extracted from emails-enron-legal-mails.mbox
+print('A random sample of benign messages exracted from  emails-enron-legal-mails.mbox after cleaning :\n','-'*100)
+
+for m in random.sample(legal_emils_cleaned,2): 
+    print(m,'\n\n','#'*100)
+
+# ------------------------
+
+
+# Path to the mbox file
+phishing_nazario_file_path = "/kaggle/input/phishingemaildetection/emails-phishing-nazario.mbox"
+
+# Function to extract messages from mbox file
+def extract_messages_from_mbox(mbox_file_path):
+    messages = []
+    mbox = mailbox.mbox(mbox_file_path)
+    for message in mbox:
+        messages.append(message)
+    return messages
+
+# Extract messages from mbox file
+phishing_nazario_messages = extract_messages_from_mbox(phishing_nazario_file_path)
+
+# Print the number of extracted messages
+print(f"Number of phishing messages extracted from file phishingemaildetection/emails-phishing-nazario.mbox: {len(phishing_nazario_messages)} message")
+
+
+
+
+# ------------------------
+
+## removing messages that causes Unicodeerror 
+import traceback
+def clean_messages(messages):
+    cleaned_messages = []
+    for message in messages:
+        try:
+            # Attempt to decode and encode message to handle Unicode characters
+            message_str = message.as_string()
+            message_str.encode('utf-8')
+            cleaned_messages.append(message)
+        except UnicodeEncodeError:
+            # If UnicodeEncodeError occurs, skip the message
+#             traceback.print_exc()  # Print traceback to debug the error
+            continue
+    return cleaned_messages
+
+# Clean the phishing_nazario_messages list
+cleaned_phishing_nazario_messages = clean_messages(phishing_nazario_messages)
+print(f'removed {len(phishing_nazario_messages)-len(cleaned_phishing_nazario_messages)} messages that cause Unicodeerror')
+
+
+# ------------------------
+
+print(f'{len(cleaned_phishing_nazario_messages)} phishing messages remains after removing message that cause Unicodeerror' )
+
+# ------------------------
+
+# let's have a look on sample of cleaned_phishing_nazario_messages
+print('A random sample of phishing messages exracted from  file phishingemaildetection/emails-phishing-nazario.mbox \
+after removing message that cause Unicodeerror :\n','-'*100)
+
+for m in random.sample(cleaned_phishing_nazario_messages,1):
+    print(m,'\n\n')
+
+# ------------------------
+
+# getting text from html for cleaned_phishing_nazario_messages
+def extract_phishing_text_from_html(html_content):
+    # Convert bytes-like object to string if necessary
+    if isinstance(html_content, bytes):
+        html_content = html_content.decode('utf-8')
+    
+    soup = BeautifulSoup(html_content, 'html.parser')
+    text = soup.get_text(separator='\n')
+    # Remove the long, seemingly random text at the end
+    if '*******' in text:
+        text = text.split('*******')[0]
+    return text
+
+def extract_text_from_payload(payload):
+    if isinstance(payload, str):
+        return payload
+    elif isinstance(payload, bytes):
+        return payload.decode('utf-8')
+    elif isinstance(payload, list):
+        text = ''
+        for part in payload:
+            text += extract_text_from_payload(part)
+        return text
+    elif isinstance(payload, email.message.Message):
+        return extract_text_from_payload(payload.get_payload())
+    else:
+        return ''
+
+# Extract text from HTML content
+cleaned_phishing_nazario_messages_text = []
+for message in cleaned_phishing_nazario_messages:
+    if isinstance(message, email.message.Message):
+        html_content = extract_text_from_payload(message)
+        if html_content:
+            extracted_text = extract_phishing_text_from_html(html_content)
+            cleaned_phishing_nazario_messages_text.append(extracted_text)
+
+
+
+# ------------------------
+
+# let's have a look on sample of cleaned_phishing_nazario_messages_text 
+print('A random sample of phishing messages exracted from  file phishingemaildetection/emails-phishing-nazario.mbox \
+after extracting messages from html format and cleaning message body :\n','='*100)
+
+for m in random.sample(cleaned_phishing_nazario_messages_text,1):
+    print(m,'\n\n')
+
+# ------------------------
+
+## removing long bad text that is longer than 25 words 
+def remove_long_words(messages):
+    cleaned_messages = []
+    for message in messages:
+        words = message.split()
+        cleaned_words = [word for word in words if len(word) <= 25]
+        cleaned_message = ' '.join(cleaned_words)
+        cleaned_messages.append(cleaned_message)
+    return cleaned_messages
+
+
+cleaned_phishing_nazario_messages_text_1 = remove_long_words(cleaned_phishing_nazario_messages_text)
+
+
+
+# ------------------------
+
+# to find if the long text was removed or not 
+cleaned_phishing_nazario_messages_text_1[:5]
+
+# ------------------------
+
+## making a dataframe from ham messages 
+all_ham_messages=ham_messages+legal_emils_cleaned#+ham_messages_2100
+ham_df=pd.DataFrame({'phishing':[0]*len(all_ham_messages),'text':all_ham_messages})
+ham_df
+
+# ------------------------
+
+## making a dataframe from phishing data
+all_phishing_data=phishing_messages_1+phishing_messages_3+cleaned_phishing_nazario_messages_text_1
+phishing_df=pd.DataFrame({'phishing':[1]*len(all_phishing_data),'text':all_phishing_data})
+phishing_df
+
+# ------------------------
+
+## concatinating ham and phishing into a dataframe 
+data=pd.concat([phishing_df,ham_df],axis=0)
+data
+
+# ------------------------
+
+# shuffling data to ensure that the splits are representative of the whole dataset.
+shuffled_df=data.sample(frac=1,random_state=42)
+shuffled_df
+
+# ------------------------
+
+## checking for balance of data 
+shuffled_df['phishing'].value_counts()
+
+# ------------------------
+
+shuffled_df.isna().sum()
+
+# ------------------------
+
+## checking for duplicates 
+shuffled_df.duplicated().sum()
+
+# ------------------------
+
+## duplicates in phishing class 
+duplicated_phishing=shuffled_df[shuffled_df['phishing']==1].duplicated().sum()
+print(f'there is {duplicated_phishing} duplicated phishing messages in data ')
+
+# ------------------------
+
+## number of duplicates in non-phishing  class 
+
+duplicated_ham=shuffled_df[shuffled_df['phishing']==0].duplicated().sum()
+print(f'there is {duplicated_ham} duplicated ham messages in data ')
+
+# ------------------------
+
+## removing duplicates 
+shuffled_df=shuffled_df.drop_duplicates()
+
+
+# ------------------------
+
+# counting classes in data after remvoing duplicates 
+
+num_phishing_messages=len(shuffled_df[shuffled_df['phishing']==1])
+num_ham_messages=len(shuffled_df[shuffled_df['phishing']==0])
+print(f'there is {num_phishing_messages} phishing messages and {num_ham_messages} ham messages in data after removing Duplicates')
+
+# ------------------------
+
+import matplotlib.pyplot as plt
+
+counts = shuffled_df['phishing'].value_counts().values
+categories = ['Benign', 'Phishing']
+
+# Create the bar plot
+plt.bar(categories, counts, color=['blue', 'red'])
+
+# Add text above the bars
+for i, count in enumerate(counts):
+    plt.text(i, count + 0.05, str(count), ha='center', va='bottom')
+
+# Set the title of the plot
+plt.title('Count of messages in dataframe after removing duplicates')
+
+# Display the plot
+plt.show()
+
+
+# ------------------------
+
+# saving extracted data to csv file 
+shuffled_df.to_csv('extracted_data.csv', index=False, escapechar='\\')
+
+
+# ------------------------
+
+shuffled_df
+## for column phishing  1 means phishing and 0 means legitimate (legal or ham) messages 
+
+# ------------------------
+
+# splitting data into 80% train and 20% test data 
+from sklearn.model_selection import train_test_split 
+train_text,test_text,train_labels,test_labels=train_test_split(shuffled_df['text'],
+                                                               shuffled_df['phishing'],
+                                                               random_state=42,test_size=.2)
+
+# ------------------------
+
+# counting classes in train data to check for balance 
+train_labels.value_counts()
+
+# ------------------------
+
+print(f'total messages in trian data are {len(train_labels)} message')
+
+
+# ------------------------
+
+train_counts = train_labels.value_counts().values
+categories = ['Benign', 'Phishing']
+
+# Create the bar plot
+plt.bar(categories, train_counts, color=['blue', 'red'])
+
+# Add text above the bars
+for i, count in enumerate(train_counts):
+    plt.text(i, count + 0.05, str(count), ha='center', va='bottom')
+
+# Set the title of the plot
+plt.title('Count of classes in train data')
+
+# Display the plot
+plt.show()
+
+
+# ------------------------
+
+print(f'total messages in test data are {len(test_labels)} message')
+
+
+# ------------------------
+
+# counting classes in test data to check for balance 
+
+print(test_labels.value_counts())
+
+
+# ------------------------
+
+test_counts = test_labels.value_counts().values
+categories = ['Benign', 'Phishing']
+
+# Create the bar plot
+plt.bar(categories, test_counts, color=['blue', 'red'])
+
+# Add text above the bars
+for i, count in enumerate(test_counts):
+    plt.text(i, count + 0.05, str(count), ha='center', va='bottom')
+
+# Set the title of the plot
+plt.title('Count of classes in test data')
+
+# Display the plot
+plt.show()
+
+
+# ------------------------
+
+## defining a function for calculating metrics 
+from sklearn.metrics import confusion_matrix ,accuracy_score, precision_recall_fscore_support
+
+def calculate_results(y_true, y_pred):
+  """
+  Calculates model accuracy, precision, recall and f1 score of a binary classification model.
+
+  Args:
+  -----
+  y_true = true labels in the form of a 1D array
+  y_pred = predicted labels in the form of a 1D array
+
+  Returns a dictionary of accuracy, precision, recall, f1-score.
+  """
+  # Calculate model accuracy
+  model_accuracy = accuracy_score(y_true, y_pred) 
+  # Calculate model precision, recall and f1 score using "weighted" average
+  model_precision, model_recall, model_f1, _ = precision_recall_fscore_support(y_true, y_pred, average="weighted")
+  model_results = {"accuracy": model_accuracy,
+                  "precision": model_precision,
+                  "recall": model_recall,
+                  "f1": model_f1}
+  return model_results
+
+# ------------------------
+
+## lets have a look at messages length (number of words in each message)
+messages_length=[]
+# find length of every message 
+for index,label,message in shuffled_df.itertuples() : 
+    messages_length.append(len(message.split(' ')))
+random.sample(messages_length,25)    
+    
+
+# ------------------------
+
+print(f'longest message in data  has {max(messages_length)} words')
+# finding what value that 95% of lengths of messages are below it 
+l=round(np.percentile(messages_length,95))
+print(f'length of 95% of messages is less than {l} words')
+
+# ------------------------
+
+## making Text vectorization layer 
+from keras import layers  
+text_vectorizer=layers.TextVectorization(max_tokens=20000,output_mode='int',output_sequence_length=1024,name='text_vectorization')
+
+# ------------------------
+
+# adapting text vectorizer on train data 
+text_vectorizer.adapt(train_text)
+
+# ------------------------
+
+# getting a list of words in the train data 
+words_in_vocab=text_vectorizer.get_vocabulary()
+
+# ------------------------
+
+print('most common 20 words are : \n')
+words_in_vocab[:20]
+
+# ------------------------
+
+print('most uncommon 20 words are : \n')
+words_in_vocab[-20:]
+## we are going to keep numbers in data as For tasks like spam detection, numbers could be significant.
+# For example, spam messages often contain phone numbers, prices, or promotional codes.
+
+# ------------------------
+
+# testing text vectorizer for a sentence 
+sentence='i am happy today . i am going to have a vacancy . '
+text_vectorizer([sentence])
+
+# ------------------------
+
+# creating an embedding layer with sequence length 1024  words and  sees most common 200000 words 
+embed=layers.Embedding(input_dim=20000,output_dim=128,input_length=1024,name='Embedding_Name-123')
+
+# ------------------------
+
+# testing embedding layer for a sentence 
+embed(text_vectorizer([sentence]))
+
+# ------------------------
+
+## creating functions for callbacks 
+
+# function to create a checkpoint callback 
+def create_checkpoint_callback(file_path):
+    model_checkpoint_callback = tf.keras.callbacks.ModelCheckpoint(
+    filepath=file_path,  # Path to save the model
+    save_weights_only=False,  # Set to True if you only want to save the model weights
+    save_best_only=True,  # Set to True to save only the best model based on a monitored metric
+    monitor='val_loss',  # Metric to monitor
+    mode='auto',  # Mode for monitoring the metric (auto, min, max)
+    save_freq='epoch'  # Frequency to save the model ('epoch' or integer steps)
+    )
+    return model_checkpoint_callback
+# function to create a tensorboard callback 
+def create_tensorboard_callback(file_path):
+    tensorboard=tf.keras.callbacks.TensorBoard(log_dir=file_path)
+    return    tensorboard
+    
+
+# ------------------------
+
+import tensorflow as tf 
+inputs=layers.Input(shape=(1,),dtype=tf.string)
+x=text_vectorizer(inputs)
+x=embed(x)
+x=layers.LSTM(64,activation='tanh',name='lstm_layer',return_sequences=True)(x)
+x=layers.Dense(32,activation='relu')(x)
+outputs=layers.Dense(1,activation='sigmoid')(x)
+lstm_model_1=tf.keras.Model(inputs,outputs,name='lstm_model_1')
+lstm_model_1.compile(loss='binary_crossentropy',metrics=['accuracy'],optimizer='adam')
+
+# ------------------------
+
+lstm_1_checkpoint_callback = create_checkpoint_callback(file_path='checkpoints/lstm_1_checkpoint.keras')
+
+lstm_tensorboard=create_tensorboard_callback(file_path='logs/lstm_1')
+early_stopping_callback = tf.keras.callbacks.EarlyStopping(
+    monitor='val_accuracy',  # Metric to monitor
+    patience=10,  # Number of epochs with no improvement after which training will be stopped
+    verbose=1,  # Verbosity mode (0, 1, or 2)
+    mode='max',  # Mode for monitoring the metric ('min', 'max', or 'auto')
+    restore_best_weights=True  # Restore model weights from the epoch with the best value of the monitored quantity
+)
+
+
+# ------------------------
+
+# training lstm_model_1 
+lstm_1_history = lstm_model_1.fit(train_text,train_labels, epochs=50, validation_data=(test_text, test_labels),
+                                   callbacks=[lstm_1_checkpoint_callback, lstm_tensorboard, early_stopping_callback])
+
+
+# ------------------------
+
+
+lstm_model_1.summary()
+
+# ------------------------
+
+# craeting function to plot training curves 
+def plot_loss_and_accuracy_curves(model_history):
+    epochs = range(len(model_history.history['loss']))
+    loss = model_history.history['loss']
+    val_loss = model_history.history['val_loss']
+    accuracy = model_history.history['accuracy']
+    val_accuracy = model_history.history['val_accuracy']
+    
+    plt.figure(figsize=(12, 6))
+
+    # Plot loss
+    plt.subplot(1, 2, 1)
+    plt.plot(epochs, loss, 'r', label='Training Loss')
+    plt.plot(epochs, val_loss, 'b', label='Validation Loss')
+    plt.title('Training and Validation Loss')
+    plt.xlabel('Epochs')
+    plt.ylabel('Loss')
+    plt.legend()
+
+    # Plot accuracy
+    plt.subplot(1, 2, 2)
+    plt.plot(epochs, accuracy, 'r', label='Training Accuracy')
+    plt.plot(epochs, val_accuracy, 'b', label='Validation Accuracy')
+    plt.title('Training and Validation Accuracy')
+    plt.xlabel('Epochs')
+    plt.ylabel('Accuracy')
+    plt.legend()
+
+    plt.tight_layout()
+    plt.show()
+
+
+# ------------------------
+
+# plotting training curves for lsmt_model_1
+
+plot_loss_and_accuracy_curves(lstm_1_history)
+
+# ------------------------
+
+## calculating metrics for model 
+pred_labels_lstm1=lstm_model_1.predict(test_text)
+pred_labels_lstm1.shape
+
+# ------------------------
+
+import seaborn as sns
+# creating function to plot confusion matrix 
+def plot_confusion_matrix(y_true: np.ndarray, y_pred: np.ndarray, class_names: list = ["ham", "Phishing"]) -> None:
+    """
+    Plots a confusion matrix for binary classification.
+
+    Parameters:
+    y_true (np.ndarray): Ground truth (correct) target values.
+    y_pred (np.ndarray): Estimated targets as returned by a classifier.
+    class_names (list): List of class names. Default is ["Negative", "Positive"].
+    """
+    # Compute the confusion matrix
+    cm = confusion_matrix(y_true, y_pred)
+    # Plot the confusion matrix
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", xticklabels=class_names, yticklabels=class_names)
+    plt.xlabel('Predicted Labels')
+    plt.ylabel('True Labels')
+    plt.title('Confusion Matrix')
+    plt.show()
+
+
+# ------------------------
+
+from sklearn.metrics import confusion_matrix, precision_score, recall_score
+# function to calculate other important metrics
+def calculate_metrics(y_true, y_pred):
+    """
+    Calculate various classification metrics using scikit-learn.
+
+    Args:
+        y_true (list or np.array): The true labels.
+        y_pred (list or np.array): The predicted labels.
+
+    Returns:
+        dict: A dictionary containing the calculated metrics.
+
+    Note:
+        - The function assumes binary classification (0 and 1 labels).
+        - The true labels and predicted labels should be of the same length.
+    """
+    # Calculate confusion matrix
+    tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
+
+    # Calculate metrics
+    FDR = fp / (tp + fp) if (tp + fp) != 0 else 0  # False Discovery Rate
+    FNR = fn / (tp + fn) if (tp + fn) != 0 else 0  # False Negative Rate
+    FOR = fn / (fn + tn) if (fn + tn) != 0 else 0  # False Omission Rate
+    FPR = fp / (fp + tn) if (fp + tn) != 0 else 0  # False Positive Rate
+    NPV = tn / (tn + fn) if (tn + fn) != 0 else 0  # Negative Prediction Value
+    
+
+    metrics = {
+        'False Discovery Rate (FDR)': FDR,
+        'False Negative Rate (FNR)': FNR ,
+        'False Omission Rate (FOR)': FOR,
+        'False Positive Rate (FPR)': FPR,
+        'Negative Prediction Value (NPV)': NPV
+        
+    }
+
+    return metrics
+
+# ------------------------
+
+# Average over the time steps
+avg_pred_labels_lstm1 = np.mean(pred_labels_lstm1, axis=1)
+
+avg_pred_labels_lstm1.flatten().shape
+avg_pred_labels_lstm1=np.round(avg_pred_labels_lstm1.flatten())
+
+# ------------------------
+
+plot_confusion_matrix(y_pred=avg_pred_labels_lstm1,y_true=test_labels.values)
+
+# ------------------------
+
+# calculating metrics for lstm_model_1
+lstm_model_1_results=calculate_results(y_pred=avg_pred_labels_lstm1,y_true=test_labels.values)
+print('metrics for lstm_model_1\n')
+
+for key , value in lstm_model_1_results.items() : 
+    print(key,value,'\n')
+
+# ------------------------
+
+# classification report of model lstm_model_1 
+
+report_1=classification_report(test_labels.values,avg_pred_labels_lstm1)
+print(f"classification report for lstm_model_1 \n\n {report_1}")
+
+# ------------------------
+
+# calculating other metrices for lstm_model_1
+print('other metrics for lstm_model_1\n')
+
+for key , value in calculate_metrics(test_labels.values,avg_pred_labels_lstm1).items():
+    print(key,value,'\n')
+
+# ------------------------
+
+# to get a list of layers in lstm_model_1 
+lstm_model_1.layers
+
+# ------------------------
+
+# storing weights of embedding layer in variable embedding_weights 
+embedding_weights=lstm_model_1.get_layer('Embedding_Name-123').get_weights()[0]
+print(embedding_weights,'\n\n')
+
+print('Shape of embedding weights',embedding_weights.shape)
+
+
+# ------------------------
+
+## saving words and weights to use in tsv files to download them, then uploading two files localy to visualize words   
+# Create output writers
+import io
+
+out_v = io.open("embedding_vectors.tsv", "w", encoding="utf-8")
+out_m = io.open("embedding_metadata.tsv", "w", encoding="utf-8")
+
+# Write embedding vectors and words to file
+for num, word in enumerate(words_in_vocab):
+  if num == 0: 
+     continue # skip padding token
+  vec = embedding_weights[num]
+  out_m.write(word + "\n") # write words to file
+  out_v.write("\t".join([str(x) for x in vec]) + "\n") # write corresponding word vector to file
+out_v.close()
+out_m.close()
+
+
+# ------------------------
+
+from keras import regularizers
+
+
+# Assuming you have defined `text_vectorizer` and trained it
+# Preprocess the training text data using the text vectorizer
+processed_train_text = text_vectorizer(train_text)
+
+# Create 1-dimensional convolutional layer to model sequences
+inputs = layers.Input(shape=(processed_train_text.shape[1],), dtype="float32")
+x = layers.Embedding(input_dim=processed_train_text.shape[1], output_dim=128)(inputs)
+x = layers.Conv1D(filters=32, kernel_size=5, activation="relu",  
+                  kernel_regularizer=regularizers.L1L2(l1=1e-5, l2=1e-4),
+                  bias_regularizer=regularizers.L2(1e-4),
+                  activity_regularizer=regularizers.L2(1e-5))(x)
+
+x = layers.Dropout(0.2)(x)  # Adding dropout layer with dropout rate of 0.2
+x = layers.GlobalMaxPool1D()(x)
+x = layers.Dropout(0.2)(x)
+x = layers.Dense(64, activation="relu",  
+                 kernel_regularizer=regularizers.L1L2(l1=1e-5, l2=1e-4),
+                 bias_regularizer=regularizers.L2(1e-4),
+                 activity_regularizer=regularizers.L2(1e-5))(x) 
+x = layers.Dropout(0.2)(x)
+outputs = layers.Dense(1, activation="sigmoid")(x)
+cnn_model = tf.keras.Model(inputs, outputs, name="Conv1D_model")
+
+# Compile Conv1D model
+cnn_model.compile(loss="binary_crossentropy",
+                optimizer=tf.keras.optimizers.Adam(),
+                metrics=["accuracy"])
+
+# Get a summary of the 1D convolution model
+cnn_model.summary()
+
+# ------------------------
+
+## defining callbacks for cnn model 
+cnn_model_checkpoint_callback =create_checkpoint_callback(file_path='checkpoints/cnn_checkpoint.keras')
+cnn_model_tensorboard=create_tensorboard_callback(file_path='logs/cnn')
+
+
+# ------------------------
+
+# fitting cnn model 
+cnn_history=cnn_model.fit(processed_train_text,train_labels,validation_split=.2,epochs=20,
+            callbacks=[cnn_model_tensorboard,early_stopping_callback,cnn_model_checkpoint_callback])
+
+# ------------------------
+
+# plotting training curves for cnn model 
+
+
+
+plot_loss_and_accuracy_curves(cnn_history)
+
+
+# ------------------------
+
+pred_labels_cnn=cnn_model.predict(test_text.values)
+
+# Average over the time steps
+avg_pred_labels_cnn = np.mean(pred_labels_cnn, axis=1)
+
+# avg_pred_labels_lstm2.flatten().shape
+avg_pred_labels_cnn=np.round(avg_pred_labels_cnn.flatten())
+
+# ------------------------
+
+plot_confusion_matrix(y_pred=avg_pred_labels_cnn,y_true=test_labels.values)
+
+# ------------------------
+
+# calcualting metrics for cnn model 
+cnn_results=calculate_results(avg_pred_labels_cnn,test_labels.values)
+print(f'metrics for cnn model are \n\n {cnn_results}')
+
+# ------------------------
+
+# classification report of  cnn_model  
+report_2=classification_report(test_labels.values,avg_pred_labels_cnn)
+print(f"classification report for cnn_model \n\n {report_2}")
+
+# ------------------------
+
+# calculating other metrices for cnn_model
+print('other metrics for cnn_model\n')
+for key , value in calculate_metrics(test_labels.values,avg_pred_labels_cnn).items():
+    
+    print(key,value,'\n')
+
+# ------------------------
+
+# Set random seed and create embedding layer (new embedding layer for each model)
+tf.random.set_seed(42)
+gru_model_embedding = layers.Embedding(input_dim=20000,
+                                     output_dim=128,
+                                     embeddings_initializer="uniform",
+                                     input_length=1024,
+                                     name="embedding_3")
+
+# Build an RNN using the GRU cell
+inputs = layers.Input(shape=(1,), dtype="string")
+x = text_vectorizer(inputs)
+x = gru_model_embedding(x)
+x = layers.GRU(64, return_sequences=True)(x) # stacking recurrent cells requires return_sequences=True   
+# x = layers.GRU(64)(x) 
+
+x = layers.Dense(64, activation="relu")(x) # optional dense layer after GRU cell
+
+outputs = layers.Dense(1, activation="sigmoid")(x)
+gru_model = tf.keras.Model(inputs, outputs, name="GRU_model")
+gru_model.compile(loss="binary_crossentropy",
+                optimizer=tf.keras.optimizers.Adam(),
+                metrics=["accuracy"])
+gru_model.summary()
+
+# ------------------------
+
+# creaing early_stopping_callback for gru model with 5 epochs patinence  
+gru_early_stopping_callback = tf.keras.callbacks.EarlyStopping(
+    monitor='val_accuracy',  # Metric to monitor
+    patience=10,  # Number of epochs with no improvement after which training will be stopped
+    verbose=1,  # Verbosity mode (0, 1, or 2)
+    restore_best_weights=True  # Restore model weights from the epoch with the best value of the monitored quantity
+)
+
+# ------------------------
+
+# fitting GRU model 
+gru_model_history=gru_model.fit(train_text,train_labels,validation_data=(test_text,test_labels),epochs=50,
+            callbacks=[create_tensorboard_callback(file_path='logs/gru_model_tensorboard'),gru_early_stopping_callback,
+                       create_checkpoint_callback(file_path='checkpoints/gru_model.keras')])
+
+# ------------------------
+
+# plotting training curves for GRU model 
+
+
+plot_loss_and_accuracy_curves(gru_model_history)
+
+
+# ------------------------
+
+
+pred_labels_gru=gru_model.predict(test_text.values)
+
+# Average over the time steps
+avg_pred_labels_gru = np.mean(pred_labels_gru, axis=1)
+
+# avg_pred_labels_lstm2.flatten().shape
+avg_pred_labels_gru=np.round(avg_pred_labels_gru.flatten())
+
+# ------------------------
+
+# plotting confusion matrix for gru_model 
+plot_confusion_matrix(y_pred=avg_pred_labels_gru,y_true=test_labels.values)
+
+# ------------------------
+
+# calculating metrices for gru_model
+gru_results=calculate_results(avg_pred_labels_gru,test_labels.values)
+print('metrics for gru_model\n')
+
+for key ,value in gru_results.items() : 
+    print(key,value,'\n')
+
+# ------------------------
+
+# classification report of gru_model 
+report_3=classification_report(test_labels.values,avg_pred_labels_gru)
+print(f"classification report for gru_model \n\n {report_3}")
+
+# ------------------------
+
+# calculating other metrices for gru_model
+print('other metrics for gru_model\n')
+for key , value in calculate_metrics(test_labels.values,avg_pred_labels_gru).items():
+    
+    print(key,value,'\n')
+
+# ------------------------
+
+# function to predict class of input message 
+def predict_message_class(model, message):
+    # Ensure the input message is in the correct format
+    message = tf.convert_to_tensor([message])
+    
+    # Predict using the model
+    prediction = model.predict(message)
+    
+    return prediction
+
+# Example usage:
+phishing_message = """Our records indicate that your payment method for your streaming service subscription has expired. To avoid interruption of your service, please update your payment information immediately. Click here to update your payment details: [deceptive link] Your account overview: Username: [email address] Subscription: Premium Plan Next billing date: [tomorrow's date] If you do not update your payment method within 24 hours, your account will be downgraded to the free plan with limited access.
+"""
+prediction = predict_message_class(gru_model, phishing_message)
+avg_prediction=np.mean(prediction, axis=1)
+avg_prediction=np.round(avg_prediction.flatten())
+print('predicted: phishing message' if avg_prediction[0]==1 else 'predicted: benign message')
+
+# ------------------------
+
+# creating embedding layer for bidirectional lstm model 
+bidirectonal_embedding = layers.Embedding(input_dim=20000,
+                                     output_dim=128,
+                                     embeddings_initializer="uniform",
+                                     input_length=1024,
+                                     name="embedding_4")
+
+# Build a Bidirectional RNN in TensorFlow
+inputs = layers.Input(shape=(1,), dtype="string")
+x = text_vectorizer(inputs)
+x = bidirectonal_embedding(x)
+# x = layers.Bidirectional(layers.LSTM(64, return_sequences=True))(x) # stacking RNN layers requires return_sequences=True
+x = layers.Bidirectional(layers.LSTM(64))(x) # bidirectional goes both ways so has double the parameters of a regular LSTM layer
+outputs = layers.Dense(1, activation="sigmoid")(x)
+bidirectonal_model = tf.keras.Model(inputs, outputs, name="model_4_Bidirectional")
+bidirectonal_model.compile(optimizer='adam',loss='binary_crossentropy',metrics=['accuracy'])
+
+# ------------------------
+
+bidirectonal_model.summary()
+
+# ------------------------
+
+# training bidirectonal_model
+bidirectonal_model_history=bidirectonal_model.fit(train_text,train_labels,validation_data=(test_text,test_labels),epochs=50,
+            callbacks=[create_tensorboard_callback(file_path='logs/bidirectonal_model_tensorboard'),early_stopping_callback,
+                       create_checkpoint_callback(file_path='checkpoints/bidirectonal_model.keras')])
+
+# ------------------------
+
+# plotting training curves for Bidirectional LSTM model 
+
+
+plot_loss_and_accuracy_curves(bidirectonal_model_history)
+
+# ------------------------
+
+# predicting results for bidirectonal_model 
+pred_labels_bidirectonal_model=bidirectonal_model.predict(test_text.values)
+
+
+# ------------------------
+
+# Average over the time steps
+avg_pred_labels_bidirectonal_model = np.mean(pred_labels_bidirectonal_model, axis=1)
+
+avg_pred_labels_bidirectonal_model=np.round(avg_pred_labels_bidirectonal_model.flatten())
+bidirectonal_model_results=calculate_results(avg_pred_labels_bidirectonal_model,test_labels)
+print('Metrics for bidirectonal_model\n')
+for key ,value in bidirectonal_model_results.items() : 
+    print(key,value,'\n')
+
+# ------------------------
+
+# plotting confusion matrix for bidirectonal_model 
+plot_confusion_matrix(y_pred=avg_pred_labels_bidirectonal_model,y_true=test_labels.values)
+
+# ------------------------
+
+# classification report of bidirectonal_model 
+report_4=classification_report(test_labels.values,avg_pred_labels_bidirectonal_model)
+print(f"classification report for bidirectonal_model \n\n {report_4}")
+
+# ------------------------
+
+# calculating other metrices for bidirectonal_model
+print('Other metrics for bidirectonal_model\n')
+for key , value in calculate_metrics(test_labels.values,avg_pred_labels_bidirectonal_model).items():
+    
+    print(key,value,'\n')
+
+# ------------------------
+
+# Build model with the Functional API
+dense_embedding = layers.Embedding(input_dim=20000,
+                                     output_dim=128,
+                                     embeddings_initializer="uniform",
+                                     input_length=1024,
+                                     name="embedding_5")
+
+inputs = layers.Input(shape=(1,), dtype="string") # inputs are 1-dimensional strings
+x = text_vectorizer(inputs) # turn the input text into numbers
+x = dense_embedding(x) # create an embedding of the numerized numbers
+x = layers.GlobalAveragePooling1D()(x) # lower the dimensionality of the embedding (try running the model without this layer and see what happens)
+outputs = layers.Dense(1, activation="sigmoid")(x) # create the output layer, want binary outputs so use sigmoid activation
+dense_model = tf.keras.Model(inputs, outputs, name="dense_model") # construct the model
+dense_model.compile(loss='binary_crossentropy',optimizer='adam',metrics=['accuracy'])
+dense_model.summary()
+
+# ------------------------
+
+# creating custom early stopping callback for dense model with higher patience 
+dense_early_stopping_callback = tf.keras.callbacks.EarlyStopping(
+    monitor='val_accuracy',    # Monitor the validation loss
+    patience=15,           # Number of epochs with no improvement after which training will be stopped
+    verbose=1,             # Verbosity mode
+    restore_best_weights=True, # Restore model weights from the epoch with the best value of the monitored quantity
+mode='max')
+
+# ------------------------
+
+# trainging dense model 
+dense_model_history=dense_model.fit(train_text,train_labels,validation_data=(test_text,test_labels),epochs=50,
+            callbacks=[create_tensorboard_callback(file_path='logs/dense_model_tensorboard'),dense_early_stopping_callback,
+                       create_checkpoint_callback(file_path='checkpoints/dense_model.keras')])
+
+# ------------------------
+
+# plotting training curves for Dense model 
+
+
+plot_loss_and_accuracy_curves(dense_model_history)
+
+# ------------------------
+
+# predicting results for dense_model 
+pred_labels_dense_model=dense_model.predict(test_text.values)
+
+
+# ------------------------
+
+# Average over the time steps
+avg_pred_labels_dense_model = np.mean(pred_labels_dense_model, axis=1)
+
+avg_pred_labels_dense_model=np.round(avg_pred_labels_dense_model.flatten())
+dense_model_results=calculate_results(avg_pred_labels_dense_model,test_labels)
+print('Metrics for dense_model\n')
+for key ,value in dense_model_results.items() : 
+    print(key,value,'\n')
+
+# ------------------------
+
+# plotting confusion matrix for dense_model 
+plot_confusion_matrix(y_pred=avg_pred_labels_dense_model,y_true=test_labels.values)
+
+# ------------------------
+
+# classification report of dense_model 
+report_5=classification_report(test_labels.values,avg_pred_labels_dense_model)
+print(f"classification report for dense_model \n\n {report_4}")
+
+# ------------------------
+
+# calculating other metrices for dense_model
+print('Other metrics for dense_model\n')
+for key , value in calculate_metrics(test_labels.values,avg_pred_labels_dense_model).items():
+    
+    print(key,value,'\n')
+
+# ------------------------
+
+cnn_model.save('cnn_model.h5')
+
+# ------------------------
+
+loaded_cnn_model=tf.keras.models.load_model('cnn_model.h5')
+loaded_cnn_model
+
+# ------------------------
+
+processed_test_text=text_vectorizer(test_text)
+loaded_model_results=loaded_cnn_model.evaluate(processed_test_text,test_labels)
+loaded_cnn_loss,loaded_cnn_accuracy=loaded_model_results
+print(f'loaded cnn loss: {loaded_cnn_loss}','\n',f'loaded cnn accuracy: {loaded_cnn_accuracy}')
+
+# ------------------------
+
+# predicting results for dense_model 
+pred_labels_loaded_cnn_model=loaded_cnn_model.predict(processed_test_text)
+# Average over the time steps
+avg_pred_labels_loaded_cnn_model = np.mean(pred_labels_loaded_cnn_model, axis=1)
+
+avg_pred_labels_loaded_cnn_model=np.round(avg_pred_labels_loaded_cnn_model.flatten())
+loaded_cnn_model_results=calculate_results(avg_pred_labels_loaded_cnn_model,test_labels)
+print('Metrics for loaded cnn model\n')
+for key ,value in loaded_cnn_model_results.items() : 
+    print(key,value,'\n')
+
+# ------------------------
+
+plot_confusion_matrix(y_pred=avg_pred_labels_loaded_cnn_model,y_true=test_labels.values)
+
+# ------------------------
+
+phishing_message="""Dear user,
+
+We have detected unusual activity in your account. To ensure the security of your personal information, we need you to verify your account details immediately. Please click the link below and provide your login credentials and other sensitive information:
+
+Click here to verify your account(http://phishing-link.com)
+
+Failure to verify your account within 24 hours will result in a temporary suspension of your account.
+
+Thank you for your prompt attention to this matter.
+
+Sincerely,
+alex banx Security Team
+"""
+benign_message="Hello Ali , I'd like to invite you to my birthday party. all our friendes are coming."
+pred=loaded_cnn_model.predict(text_vectorizer([benign_message]))
+pred_class='phising message' if np.round(pred[0][0]) else 'Benign Message'
+print(pred_class)
+print('probability of phishing: ',pred[0][0])
+
+
+# ------------------------
+
+## zipping logs directory to download it and visualize tensorboards on local pc 
+!zip -r /kaggle/working/logs.zip /kaggle/working/logs
+
+# ------------------------
+
+# zipping checkpoints directory to be able to download it 
+!zip -r /kaggle/working/checkpoints.zip /kaggle/working/checkpoints
+
+# ------------------------
+
+# making a dictionary for models metrices 
+result_dict={'cnn':cnn_results,'bidirectional':bidirectonal_model_results,'LSTM':lstm_model_1_results,
+             'GRU':gru_results,'Dense':dense_model_results}
+# making a dataframe of models results 
+models_results_df=pd.DataFrame(result_dict)
+models_results_df=models_results_df.transpose()
+# multiplying results to 100 
+for column in models_results_df.columns : 
+    column_value=models_results_df[column].apply(lambda x : x*100)
+    models_results_df[column]=column_value
+models_results_df
+
+# ------------------------
+
+# making a dictionary of other metrics for each model 
+cnn_other_metrics=calculate_metrics(test_labels.values,avg_pred_labels_cnn)
+bidirecctional_other_metrics=calculate_metrics(test_labels.values,avg_pred_labels_bidirectonal_model)
+lstm_other_metrics=calculate_metrics(test_labels.values,avg_pred_labels_lstm1)
+gru_other_metrics=calculate_metrics(test_labels.values,avg_pred_labels_gru)
+dense_other_metrics=calculate_metrics(test_labels.values,avg_pred_labels_dense_model)
+
+other_metrics={'cnn':cnn_other_metrics,
+               'bidirectional':bidirecctional_other_metrics,'LSTM':lstm_other_metrics,
+             'GRU':gru_other_metrics,'Dense':dense_other_metrics}
+other_mertics_df=pd.DataFrame(other_metrics)
+other_mertics_df=other_mertics_df.transpose()
+for column in other_mertics_df.columns :
+    other_mertics_df[column]=other_mertics_df[column].apply(lambda x :x *100)
+other_mertics_df
+
+# ------------------------
+
+# concatinating all metrics in one dataframe 
+all_metrics_df=pd.concat([models_results_df,other_mertics_df],axis=1)
+all_metrics_df
+
+# ------------------------
+
+# making a function that plots a bar plot for comparion of metrics between columns 
+def plot_bar_plot_of_metric(column_name : str , color : str):
+    """
+    Plots a bar chart of a specified metric from a DataFrame, sorted in descending order.
+
+    Parameters:
+    - column_name (str): The name of the column/metric to plot.
+    - color (str): The color code for the bars in the plot (e.g., 'FF5733' for orange).
+
+    Returns:
+    - None: Displays the plot directly using matplotlib.
+
+    Example Usage:
+    >>> plot_bar_plot_of_metric('False Positive Rate (FPR)', 'FF5733')
+    """
+
+    
+
+    ax = all_metrics_df.sort_values(column_name, ascending=False)[column_name].plot(kind='bar', figsize=(9, 8), color=f'#{color}')
+
+    # Adding value labels above each bar
+    for p in ax.patches:
+        ax.annotate(str(round(p.get_height(), 2)), (p.get_x() + p.get_width() / 2., p.get_height()), ha='center', va='center', xytext=(0, 5),
+                    textcoords='offset points')
+
+    # Adding title and labels
+    plt.title(f'Models Sorted Descendingly by {column_name}')
+    plt.ylabel(f'{column_name}%', fontsize=12)
+
+    # Adding grid and rotating x-axis labels
+    plt.grid()
+    plt.xticks(rotation=0)
+
+    # Displaying the plot
+    plt.show()
+
+# ------------------------
+
+# plotting bar plot for models sorted descendingly by accuracy
+
+plot_bar_plot_of_metric('accuracy','6F4E37')
+
+# ------------------------
+
+models_results_df.plot(kind='bar',figsize=(12,8)).legend(bbox_to_anchor=(1.0, 1.0))
+plt.xticks(rotation=0)
+plt.grid()
+
+plt.show()
+
+# ------------------------
+
+# plotting bar plot for models sorted descendingly by precision
+plot_bar_plot_of_metric('precision','102C57')
+
+# ------------------------
+
+# plotting bar plot for models sorted descendingly by recall 
+plot_bar_plot_of_metric('recall','365E32')
+
+# ------------------------
+
+# Plotting bar plot for models sorted descendingly by NPV
+plot_bar_plot_of_metric('Negative Prediction Value (NPV)','FF7F3E')
+
+# ------------------------
+
+# Plotting bar plot for models sorted descendingly by FNR
+
+plot_bar_plot_of_metric('False Negative Rate (FNR)','1679AB')
+
+# ------------------------
+
+# Plotting bar plot for models sorted descendingly by FPR
+
+plot_bar_plot_of_metric('False Positive Rate (FPR)','6F4E37')
+
+# ------------------------
+
+# Plotting bar plot for models sorted descendingly by FDR
+
+plot_bar_plot_of_metric('False Discovery Rate (FDR)','006769')
+
+# ------------------------
+
+# Plotting bar plot for models sorted descendingly by FOR
+
+plot_bar_plot_of_metric('False Omission Rate (FOR)','DD761C')
+
+# ------------------------
+
+# Plotting bar plot for models sorted descendingly by F1 score 
+
+plot_bar_plot_of_metric('f1','7469B6')
+
+# ------------------------
+
+# taking a sample of messages 
+messages_sample=test_text.sample(30)
+
+
+# ------------------------
+
+# creating a function to caculate average prediction time for a model 
+import time 
+
+def calculate_pred_time(model: tf.keras.Model,sample: pd.Series)-> float: 
+    """
+    Calculate the average prediction time for a given model on a sample of text data.
+
+    Parameters:
+    model (tf.keras.Model): The trained Keras model used for prediction.
+    sample (list): A list of text samples to be used for prediction.
+
+    Returns:
+    float: The average prediction time per sample in seconds.
+    """
+    start=time.time()
+    lstm_model_1.predict(messages_sample)
+    
+    end=time.time()
+    prediction_time=(end-start)/len(sample)
+    
+    print(f'Average prediction time for {model.name} for a message of this sample \n',prediction_time)
+
+# ------------------------
+
+calculate_pred_time(lstm_model_1,messages_sample)
+
+
+# ------------------------
+
+calculate_pred_time(gru_model,messages_sample)
+
+
+# ------------------------
+
+calculate_pred_time(cnn_model,messages_sample)
+
+
+# ------------------------
+
+calculate_pred_time(bidirectonal_model,messages_sample)
+
+
+# ------------------------
+
+calculate_pred_time(dense_model,messages_sample)
+
+
+# ------------------------
+
+# getting predictions from gru model for test_text 
+predicted_labels_gru_model=gru_model.predict(test_text.values)
+predicted_labels_gru_model
+
+# ------------------------
+
+# shape of predicted lables 
+predicted_labels_gru_model.shape
+
+# ------------------------
+
+# taking mean of predicted labels 
+avg_predicted_labels_gru = np.mean(predicted_labels_gru_model, axis=1)
+avg_predicted_labels_gru.shape
+
+# ------------------------
+
+# reshaping avg_predicted_labels_gru of shape (2994, 1) to shape (2994, ) and converting it to a list  
+avg_predicted_labels_gru=list(avg_predicted_labels_gru.reshape(-1,))
+
+# ------------------------
+
+# making dataframe of predicted probabilities
+predicted_probs_df=pd.DataFrame({'probability':avg_predicted_labels_gru},index=test_text.index)
+predicted_probs_df
+
+# ------------------------
+
+# checkin gfor column probability type to round it 
+predicted_probs_df.dtypes
+
+# ------------------------
+
+# creating column pred_labels by rounding coulmn probability using round function 
+predicted_probs_df['pred_labels']=predicted_probs_df['probability'].apply(lambda x: round(x))
+predicted_probs_df
+
+# ------------------------
+
+test_text
+
+# ------------------------
+
+test_labels
+
+# ------------------------
+
+# making dataframe of test_text and test_labels 
+test_df=pd.concat([test_text,test_labels],axis=1)
+test_df
+
+# ------------------------
+
+# concatinating test_df and predicted_probs_df 
+test_predictions_df=pd.concat([test_df,predicted_probs_df],axis=1)
+test_predictions_df
+
+# ------------------------
+
+# renaming columns 
+test_predictions_df=test_predictions_df.rename(columns={'phishing':'actual','probability':'predicted_probablity'})
+
+
+# ------------------------
+
+test_predictions_df
+
+# ------------------------
+
+# getting a dataframe of messages that  their predicted_labels are  wrong 
+mistake_df=test_predictions_df[test_predictions_df['actual']!=test_predictions_df['pred_labels']]
+
+# ------------------------
+
+# how many messages their predicted_labels are  wrong of test_text
+print(f'there are {len(mistake_df)} mestakes in precdiction for this model')
+
+# ------------------------
+
+# sorting  mistake_df descindingly 
+mistake_df.sort_values(by='predicted_probablity',ascending=False)
+
+# ------------------------
+
+# splitting false_positives to a dataframe  
+false_positives=mistake_df[mistake_df['pred_labels']==1]
+
+# splitting false_negatives to a dataframe  
+false_negatives=mistake_df[mistake_df['pred_labels']==0]
+false_positives
+
+# ------------------------
+
+# how many false_positives
+print(f'there are {len(false_positives)} false positive messages')
+
+# ------------------------
+
+# sorting false_positives descending by predicted_probablity
+false_positives.sort_values(by='predicted_probablity',ascending=False)
+
+# ------------------------
+
+# taking highest 15 prediction probablities from false_negatives 
+highest_prob_false_positives=false_positives.sort_values(by='predicted_probablity',ascending=False)[:15]
+highest_prob_false_positives
+
+# ------------------------
+
+highest_prob_false_positives_text=highest_prob_false_positives['text'].to_list()
+# these messages are actually ham  but GRU model predicted they are phishing 
+# visualizing random 3 messages of highest_prob_false_positives_text
+
+for m in random.sample(highest_prob_false_positives_text,3): 
+    print(m,'\n\n','#'*100)
+
+# ------------------------
+
+false_negatives 
+
+# ------------------------
+
+# how many false_negatives
+
+len(false_negatives)
+
+# ------------------------
+
+# sorting false_negatives ascending by predicted_probablity
+
+false_negatives.sort_values(by='predicted_probablity',ascending=True)
+
+# ------------------------
+
+# taking lowest 31 prediction probablities from false_negatives 
+lowest_prob_false_negatives=false_negatives.sort_values(by='predicted_probablity',ascending=True)[:31]
+lowest_prob_false_negatives
+
+# ------------------------
+
+lowest_prob_false_negatives_text=lowest_prob_false_negatives['text'].to_list()
+# these messages are actually phishing but GRU model predicted they are ham 
+# visualizing random 3 messages of lowest_prob_false_negatives_text
+for m in random.sample(lowest_prob_false_negatives_text,3): 
+    print(m,'\n\n','#'*100)
+
+# ------------------------
+

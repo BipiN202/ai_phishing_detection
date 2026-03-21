@@ -5,6 +5,7 @@ const url = require('url');
 const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
+const { analyzeURLs } = require('./link_checker_agent');
 
 // Load brand database
 const BRAND_DATABASE_PATH = path.join(__dirname, 'brand_database.json');
@@ -38,7 +39,8 @@ const THREAT_PATTERNS = [
   /account (will be )?(suspend|clos|lock|terminat)/i,
   /lose access|permanent(ly)? (clos|delet)/i,
   /legal action|court|lawsuit/i,
-  /unauthorized (access|activity|transaction)/i
+  /unauthorized (access|activity|transaction)/i,
+  /suspended|temporarily suspended|suspension/i
 ];
 
 const SUSPICIOUS_TLDS = ['.tk', '.ml', '.ga', '.cf', '.gq', '.xyz', '.top', '.work', '.click', '.link'];
@@ -230,7 +232,7 @@ function detectUrgencyThreats(text) {
 
 function extractUrlsFromText(text) {
   if (!text) return [];
-  const urlRegex = /https?:\/\/[\w\-\.\/\%\?=\&#:]+/gi;
+  const urlRegex = /(https?:\/\/[^\s]+)/gi;
   return text.match(urlRegex) || [];
 }
 
@@ -290,6 +292,7 @@ async function analyzeEmail(email) {
   const textUrls = extractUrlsFromText(combined);
   const htmlUrls = email.html ? extractUrlsFromHtml(email.html) : [];
   const allUrls = [...new Set([...textUrls, ...htmlUrls])];
+  const topUrls = allUrls.slice(0, 5); // keep real-time performance predictable
   
   // Urgency and threat detection
   const urgencyThreats = detectUrgencyThreats(combined);
@@ -308,6 +311,14 @@ async function analyzeEmail(email) {
   
   // Brand impersonation
   const impersonations = checkBrandImpersonation(combined, email.from, allUrls);
+
+  // Deep URL analysis (domain/IP/SSL/reputation); fail-open to avoid blocking mail flow.
+  let urlAnalysis = [];
+  try {
+    urlAnalysis = await analyzeURLs(topUrls);
+  } catch (e) {
+    console.warn('URL deep analysis failed:', e.message);
+  }
   
   // Calculate heuristic score
   let heuristicScore = 0;
@@ -325,6 +336,15 @@ async function analyzeEmail(email) {
   // Urgency and threats
   heuristicScore += urgencyThreats.urgencyScore * 0.3;
   heuristicScore += urgencyThreats.threatScore * 0.4;
+
+  // URL risk contributes, but does not dominate alone (helps avoid false positives).
+  const maxUrlRisk = urlAnalysis.length > 0
+    ? Math.max(...urlAnalysis.map(u => Number(u.risk_score || 0)))
+    : 0;
+  const riskyUrlCount = urlAnalysis.filter(u => Number(u.risk_score || 0) >= 40).length;
+  if (maxUrlRisk >= 70) heuristicScore += 0.30;
+  else if (maxUrlRisk >= 40) heuristicScore += 0.15;
+  if (riskyUrlCount >= 2) heuristicScore += 0.10;
   
   heuristicScore = Math.min(1, heuristicScore);
   
@@ -367,6 +387,13 @@ async function analyzeEmail(email) {
     if (mlResult.success && source === 'ml') {
       reasons.push(`ML model confidence: ${(mlResult.probability * 100).toFixed(1)}%`);
     }
+    if (urlAnalysis.length > 0 && maxUrlRisk >= 40) {
+      const firstRisky = urlAnalysis.find(u => Number(u.risk_score || 0) >= 40);
+      if (firstRisky) {
+        const indicator = (firstRisky.indicators && firstRisky.indicators[0]) || 'suspicious_url_pattern';
+        reasons.push(`URL risk ${firstRisky.risk_score}/100 (${indicator})`);
+      }
+    }
     
     reason = reasons.join('; ');
   }
@@ -377,6 +404,8 @@ async function analyzeEmail(email) {
     score: finalScore,
     reason,
     urls: allUrls,
+    url_analysis: urlAnalysis,
+    url_risk_max: maxUrlRisk,
     typosquatting: typosquattingResults,
     impersonations,
     urgency: urgencyThreats,
@@ -398,6 +427,8 @@ async function analyzeEmailForWebhook(email) {
     classification,
     explanation: analysis.reason || 'No analysis explanation available.',
     urls: analysis.urls || [],
+    url_analysis: analysis.url_analysis || [],
+    url_risk_max: analysis.url_risk_max || 0,
     typosquatting: analysis.typosquatting || [],
     impersonations: analysis.impersonations || [],
     detection_source: analysis.detection_source

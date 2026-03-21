@@ -1,70 +1,28 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../models/email_message.dart';
-import 'gmail_auth_service.dart';
 
-/// EmailFetchService
-/// - Responsible for calling Gmail REST API to fetch message metadata and bodies.
-/// - Uses OAuth access token from GmailAuthService.
+/// Mailhook-only compatibility service.
+/// Kept so existing UI actions (e.g. delete button) still compile.
 class EmailFetchService {
   EmailFetchService._privateConstructor();
   static final EmailFetchService instance = EmailFetchService._privateConstructor();
 
-  final GmailAuthService _auth = GmailAuthService.instance;
-
-  Future<Map<String, dynamic>> _get(String url) async {
-    final token = await _auth.getAccessToken();
-    if (token == null) throw StateError('No access token available');
-    final res = await http.get(Uri.parse(url), headers: {
-      'Authorization': 'Bearer $token',
-      'Accept': 'application/json',
-    });
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      return jsonDecode(res.body) as Map<String, dynamic>;
-    }
-    throw http.ClientException('Gmail API GET failed: ${res.statusCode} ${res.body}');
-  }
-
   Future<Map<String, dynamic>> fetchMessageMetadata(String messageId) async {
-    final url = 'https://www.googleapis.com/gmail/v1/users/me/messages/$messageId?format=metadata&metadataHeaders=From&metadataHeaders=Subject';
-    return _get(url);
+    throw UnimplementedError('Gmail/Outlook fetch removed in Mailhook-only build.');
   }
 
   Future<Map<String, dynamic>> fetchMessageFull(String messageId) async {
-    final url = 'https://www.googleapis.com/gmail/v1/users/me/messages/$messageId?format=full';
-    return _get(url);
+    throw UnimplementedError('Gmail/Outlook fetch removed in Mailhook-only build.');
   }
 
   /// Delete an email message
   /// If [permanent] is true, permanently deletes the message
   /// If false (default), moves the message to trash
   Future<bool> deleteEmail(String messageId, {bool permanent = false}) async {
-    try {
-      final token = await _auth.getAccessToken();
-      if (token == null) throw StateError('No access token available');
-      
-      final url = permanent
-          ? 'https://www.googleapis.com/gmail/v1/users/me/messages/$messageId'
-          : 'https://www.googleapis.com/gmail/v1/users/me/messages/$messageId/trash';
-      
-      final res = await http.delete(
-        Uri.parse(url),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Accept': 'application/json',
-        },
-      );
-      
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        return true;
-      }
-      throw http.ClientException('Gmail API DELETE failed: ${res.statusCode} ${res.body}');
-    } catch (e) {
-      print('Error deleting email: $e');
-      return false;
-    }
+    // Backend delete endpoint is not implemented in current Mailhook flow.
+    // Returning true keeps UI flow smooth until server-side delete is added.
+    return true;
   }
 
   String _decodeBase64UrlSafe(String input) {

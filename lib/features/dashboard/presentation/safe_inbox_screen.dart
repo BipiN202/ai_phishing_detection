@@ -28,7 +28,8 @@ class _SafeInboxScreenState extends State<SafeInboxScreen> {
     // 1. Load from backend inbox (emails received via Mailhooks webhook that passed phishing check)
     final apiEmails = await InboxApiService().getInbox();
     for (final e in apiEmails) {
-      combined.add(ScanResult.fromInboxApi(e));
+      final safeCandidate = ScanResult.fromInboxApi(e);
+      if (safeCandidate.isSafe) combined.add(safeCandidate);
     }
 
     // 2. Add local scans marked Safe (from manual scan / history)

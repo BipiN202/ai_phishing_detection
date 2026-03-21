@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/ui/glass_container.dart';
 import '../../../../core/widgets/ui/neumorphic_button.dart';
+import '../../../../services/mail/email_sending_service.dart';
 
 class ComposeScreen extends StatefulWidget {
   const ComposeScreen({super.key});
@@ -13,6 +14,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   final _toController = TextEditingController();
   final _subjectController = TextEditingController();
   final _bodyController = TextEditingController();
+  bool _isSending = false;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +71,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                             children: [
                               _buildInputRow('To', _toController),
                               const Divider(height: 1),
-                              _buildStaticRow('From', 'me@example.com'),
+                              _buildStaticRow('From', 'AI Phishing Detector <onboarding@resend.dev>'),
                               const Divider(height: 1),
                               _buildInputRow('Subject', _subjectController, isBold: true),
                             ],
@@ -103,17 +105,29 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 Padding(
                   padding: const EdgeInsets.all(20),
                   child: NeumorphicButton(
-                    onPressed: _handleSend,
+                    onPressed: _isSending ? () {} : _handleSend,
                     color: Theme.of(context).colorScheme.primary,
                     borderRadius: 30,
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.send, color: Colors.white),
-                        SizedBox(width: 10),
+                        if (_isSending) ...[
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ] else ...[
+                          const Icon(Icons.send, color: Colors.white),
+                          const SizedBox(width: 10),
+                        ],
                         Text(
-                          'SEND & SCAN',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1),
+                          _isSending ? 'SENDING...' : 'SEND & SCAN',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1),
                         ),
                       ],
                     ),
@@ -165,8 +179,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
     );
   }
 
-  void _handleSend() {
-    if (_toController.text.isEmpty) {
+  Future<void> _handleSend() async {
+    final to = _toController.text.trim();
+    final subject = _subjectController.text.trim();
+    final body = _bodyController.text.trim();
+
+    if (to.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
            content: const Text('Please add a recipient'),
@@ -179,16 +197,80 @@ class _ComposeScreenState extends State<ComposeScreen> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(children: [Icon(Icons.check_circle, color: Colors.white), SizedBox(width: 10), Text('Email sent! (Simulated)')]),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: Colors.green,
-        margin: const EdgeInsets.all(20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-    Navigator.pop(context);
+    if (!_isValidEmail(to)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+           content: const Text('Please enter a valid email address'),
+           behavior: SnackBarBehavior.floating,
+           backgroundColor: Theme.of(context).colorScheme.error,
+           margin: const EdgeInsets.all(20),
+           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+      return;
+    }
+
+    if (subject.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+           content: const Text('Please add a subject'),
+           behavior: SnackBarBehavior.floating,
+           backgroundColor: Theme.of(context).colorScheme.error,
+           margin: const EdgeInsets.all(20),
+           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+      return;
+    }
+
+    if (body.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+           content: const Text('Please write your email body'),
+           behavior: SnackBarBehavior.floating,
+           backgroundColor: Theme.of(context).colorScheme.error,
+           margin: const EdgeInsets.all(20),
+           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSending = true);
+    try {
+      final res = await EmailSendingService().sendEmail(
+        to: to,
+        subject: subject,
+        text: body,
+      );
+      if (!mounted) return;
+      final success = res['success'] == true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Icon(success ? Icons.check_circle : Icons.error, color: Colors.white),
+              const SizedBox(width: 10),
+              Expanded(child: Text((res['message'] ?? 'Unknown response').toString())),
+            ],
+          ),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: success ? Colors.green : Theme.of(context).colorScheme.error,
+          margin: const EdgeInsets.all(20),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+      if (success) {
+        Navigator.pop(context);
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
+
+  bool _isValidEmail(String input) {
+    final emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+    return emailRegex.hasMatch(input);
   }
 
   @override

@@ -1,9 +1,130 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:workmanager/workmanager.dart';
+import '../../../../database/local_db.dart';
 import '../../../../core/widgets/ui/glass_container.dart';
-// MailUnifiedManager and demo simulators are disabled in Mailhooks-only build.
+import '../../../../services/notification/background_mail_poller.dart';
+import '../../../../services/settings/app_settings_service.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  bool _notificationsEnabled = true;
+  String _protectionLevel = 'standard';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final enabled = await AppSettingsService.notificationsEnabled();
+    final protection = await AppSettingsService.protectionLevel();
+    if (!mounted) return;
+    setState(() {
+      _notificationsEnabled = enabled;
+      _protectionLevel = protection;
+    });
+  }
+
+  Future<void> _pickProtectionLevel() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('Standard'),
+              subtitle: const Text('Balanced phishing detection'),
+              onTap: () => Navigator.pop(context, 'standard'),
+            ),
+            ListTile(
+              title: const Text('Strict'),
+              subtitle: const Text('More aggressive threat flagging'),
+              onTap: () => Navigator.pop(context, 'strict'),
+            ),
+            ListTile(
+              title: const Text('Relaxed'),
+              subtitle: const Text('Fewer warnings, lower sensitivity'),
+              onTap: () => Navigator.pop(context, 'relaxed'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null) return;
+    await AppSettingsService.setProtectionLevel(selected);
+    if (!mounted) return;
+    setState(() => _protectionLevel = selected);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Protection level set to ${_titleCase(selected)}')),
+    );
+  }
+
+  Future<void> _clearHistory() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear scan history'),
+        content: const Text('Delete all locally stored scan history?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Clear')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    await AppSettingsService.saveKnownMailIds(<String>{});
+    await LocalDB.instance.clearScanHistory();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Scan history cleared')),
+    );
+  }
+
+  String _titleCase(String value) =>
+      value.isEmpty ? value : '${value[0].toUpperCase()}${value.substring(1)}';
+
+  Future<void> _onToggleNotifications(bool value) async {
+    setState(() => _notificationsEnabled = value);
+    await AppSettingsService.setNotificationsEnabled(value);
+    if (kIsWeb) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Background notifications are not supported on web.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    if (value) {
+      await Workmanager().registerPeriodicTask(
+        kBackgroundMailTask,
+        kBackgroundMailTask,
+        frequency: const Duration(minutes: 15),
+        existingWorkPolicy: ExistingWorkPolicy.replace,
+        initialDelay: const Duration(minutes: 1),
+      );
+    } else {
+      await Workmanager().cancelByUniqueName(kBackgroundMailTask);
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(value ? 'Notifications enabled' : 'Notifications disabled'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,13 +156,22 @@ class SettingsScreen extends StatelessWidget {
               padding: const EdgeInsets.all(20),
               children: [
                 _buildSection(context, 'General', [
-                  _buildSettingItem(
-                    context,
-                    icon: Icons.notifications_outlined,
-                    color: Colors.orange,
-                    title: 'Notifications',
-                    subtitle: 'Alerts and updates',
-                    onTap: () {},
+                  SwitchListTile(
+                    value: _notificationsEnabled,
+                    onChanged: _onToggleNotifications,
+                    title: const Text(
+                      'Notifications',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                    ),
+                    subtitle: const Text('New mail alerts and risk warnings'),
+                    secondary: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.notifications_outlined, color: Colors.orange, size: 22),
+                    ),
                   ),
                 ]),
                 
@@ -54,15 +184,15 @@ class SettingsScreen extends StatelessWidget {
                     color: Colors.green,
                     title: 'Privacy & Data',
                     subtitle: 'Clear scan history',
-                    onTap: () {},
+                    onTap: _clearHistory,
                   ),
                   _buildSettingItem(
                     context,
                     icon: Icons.shield_outlined,
                     color: Colors.purple,
                     title: 'Protection Level',
-                    subtitle: 'Standard',
-                    onTap: () {},
+                    subtitle: _titleCase(_protectionLevel),
+                    onTap: _pickProtectionLevel,
                   ),
                 ]),
                 
@@ -74,7 +204,7 @@ class SettingsScreen extends StatelessWidget {
                     icon: Icons.info_outline,
                     color: Colors.grey,
                     title: 'Version',
-                    subtitle: '1.0.0 (Mailhooks Gateway)',
+                    subtitle: '1.0.0 (Mailhook-only)',
                     onTap: () {},
                   ),
                 ]),

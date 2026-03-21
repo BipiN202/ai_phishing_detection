@@ -10,8 +10,6 @@ dependencies:
   flutter:
     sdk: flutter
   # Authentication
-  google_sign_in: ^6.1.0
-  msal_flutter: ^2.0.1
   flutter_secure_storage: ^9.0.0
   ffi: ^2.1.0
   
@@ -20,8 +18,10 @@ dependencies:
   dio: ^5.3.1
   
   # ML & Security
-  tflite_flutter: ^0.10.0
-  url_launcher: ^6.1.14
+  tflite_flutter: ^0.12.1
+  url_launcher: ^6.3.2
+  webview_flutter: ^4.4.0
+  flutter_local_notifications: ^17.2.3
   
   # Database
   sqflite: ^2.2.8+4
@@ -37,6 +37,11 @@ dependencies:
   string_validator: ^1.0.0
   crypto: ^3.0.3
   enough_mail: ^2.1.7
+  shelf: ^1.4.2
+  shelf_router: ^1.1.4
+  shared_preferences: ^2.3.2
+  workmanager: ^0.5.2
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:

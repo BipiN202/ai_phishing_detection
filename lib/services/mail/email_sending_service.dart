@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart';
+import '../../core/config/api_config.dart';
 
 class EmailSendingService {
   final String baseUrl;
@@ -8,7 +8,7 @@ class EmailSendingService {
   // Use 10.0.2.2 for Android emulator, localhost for iOS/Web/Desktop
   // This is a basic setup; in production, this should be in a config file.
   EmailSendingService({String? baseUrl}) 
-      : baseUrl = baseUrl ?? (defaultTargetPlatform == TargetPlatform.android ? 'http://10.0.2.2:3000/api' : 'http://localhost:3000/api');
+      : baseUrl = baseUrl ?? '${ApiConfig.baseUrl}/api';
 
   Future<Map<String, dynamic>> sendEmail({
     required String to,

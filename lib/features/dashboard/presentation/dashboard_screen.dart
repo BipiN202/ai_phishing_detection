@@ -6,6 +6,7 @@ import '../../../../core/widgets/ui/animated_ring.dart';
 import '../../compose/presentation/compose_screen.dart';
 import '../../history/presentation/history_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
+import '../../../../services/mail/mail_unified_manager.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -17,17 +18,23 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   // State
   List<ScanResult> _emails = [];
-  bool _isLoading = true;
   int _selectedIndex = 0; 
   
   @override
   void initState() {
     super.initState();
     _loadEmails();
+    MailUnifiedManager.instance.fetchInbox(maxResults: 30);
+    MailUnifiedManager.instance.watchForNewEmails();
+  }
+
+  @override
+  void dispose() {
+    MailUnifiedManager.instance.stopWatching();
+    super.dispose();
   }
   
   Future<void> _loadEmails() async {
-    setState(() => _isLoading = true);
     // Logic remains same, just fetching data for status
     try {
       final scans = await LocalDB.instance.recentScans(limit: 10);
@@ -36,11 +43,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (mounted) {
         setState(() {
           _emails = localResults;
-          _isLoading = false;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
       print('Dashboard load error: $e');
     }
   }
@@ -128,9 +133,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ],
               ),
-              CircleAvatar(
-                backgroundColor: Theme.of(context).colorScheme.primary.withOpacity(0.1),
-                child: Icon(Icons.person, color: Theme.of(context).colorScheme.primary),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.security_rounded, color: Theme.of(context).colorScheme.primary),
               )
             ],
           ),
@@ -185,7 +194,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     // Navigate to scan email (manual) or compose
                     Navigator.push(context, MaterialPageRoute(builder: (_) => const ComposeScreen()));
                   }),
-                  _buildGridItem('Hazard Zone', Icons.dangerous, Colors.red, () {
+                  _buildGridItem('Unsafe Mail', Icons.dangerous, Colors.red, () {
                       Navigator.pushNamed(context, '/hazard_inbox');
                   }),
                   _buildGridItem('Insights', Icons.insights, Colors.purple, () {
@@ -195,7 +204,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     // Navigate to History
                      setState(() => _selectedIndex = 1);
                   }),
-                  _buildGridItem('Files', Icons.folder_open, Colors.pink, () {}),
+                  _buildGridItem('Files', Icons.folder_open, Colors.pink, () {
+                    Navigator.pushNamed(context, '/files');
+                  }),
                 ],
               );
             }
@@ -250,7 +261,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _navItem(0, Icons.dashboard_rounded, 'Home'),
+            _navItem(0, Icons.home_rounded, 'Home'),
             _navItem(1, Icons.history_rounded, 'History'),
             _navItem(2, Icons.settings_rounded, 'Settings'),
           ],
@@ -270,15 +281,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            padding: EdgeInsets.all(isSelected ? 8 : 6),
+            padding: EdgeInsets.all(isSelected ? 9 : 7),
             decoration: BoxDecoration(
                color: isSelected ? color.withOpacity(0.1) : Colors.transparent,
                shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: color, size: 26),
+            child: Icon(icon, color: color, size: 24),
           ),
-          if (isSelected) 
-            Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            ),
+          ),
         ],
       ),
     );

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/ui/glass_container.dart';
 import '../../../../core/widgets/ui/neumorphic_button.dart';
+import '../../../../services/security/phishing_scanner_service.dart';
+import '../../../../models/email_message.dart';
 
 class ScanEmailScreen extends StatefulWidget {
   const ScanEmailScreen({super.key});
@@ -13,6 +15,7 @@ class _ScanEmailScreenState extends State<ScanEmailScreen> {
   final TextEditingController _emailController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   String _result = '';
+  String _reasoning = '';
   bool _isLoading = false;
   bool _isInit = true;
 
@@ -35,21 +38,54 @@ class _ScanEmailScreenState extends State<ScanEmailScreen> {
     setState(() {
       _isLoading = true;
       _result = '';
+      _reasoning = '';
     });
 
-    // Simulated scan
-    await Future.delayed(const Duration(seconds: 2));
+    try {
+      // Mock an EmailMessage since the user just pasted text
+      final fakeEmail = EmailMessage(
+        id: 'manual_scan',
+        provider: 'manual',
+        subject: 'Manual Scan',
+        from: 'unknown@example.com',
+        fromName: 'Unknown',
+        date: DateTime.now(),
+        snippet: _emailController.text.length > 100 ? '${_emailController.text.substring(0, 100)}...' : _emailController.text,
+        bodyPlain: _emailController.text,
+        bodyHtml: '',
+        urls: _extractUrls(_emailController.text),
+      );
 
-    if (mounted) {
-      setState(() {
-        _result = _emailController.text.toLowerCase().contains('urgent') || 
-                 _emailController.text.toLowerCase().contains('click here')
-            ? 'Phishing Detected'
-            : 'Safe';
-        _isLoading = false;
-      });
+      final scanResult = await PhishingScannerService.instance.scanEmail(fakeEmail);
+
+      if (mounted) {
+        setState(() {
+          _result = scanResult.isPhishing ? 'Phishing Detected' : 'Safe';
+          _reasoning = scanResult.reasoning;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _result = 'Error';
+          _reasoning = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
+
+  List<String> _extractUrls(String text) {
+    List<String> urls = [];
+    RegExp exp = RegExp(r"https?://[\w/\.-]+");
+    Iterable<RegExpMatch> matches = exp.allMatches(text);
+    for (var match in matches) {
+      urls.add(match.group(0)!);
+    }
+    return urls;
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -152,6 +188,17 @@ class _ScanEmailScreenState extends State<ScanEmailScreen> {
                               color: _result == 'Safe' ? Colors.green : Colors.red,
                             ),
                           ),
+                          if (_reasoning.isNotEmpty && _result != 'Safe') ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _reasoning,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.8),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

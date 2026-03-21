@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/models/scan_result.dart';
 import '../../../../core/widgets/ui/glass_container.dart';
 import '../../../../database/local_db.dart';
+import '../../../../services/hazard_api_service.dart';
+import '../../../../services/inbox_api_service.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -13,7 +15,10 @@ class HistoryScreen extends StatefulWidget {
 class _HistoryScreenState extends State<HistoryScreen> {
   // Using real data logic from previous mock implementation
   List<ScanResult> _scanHistory = [];
+  List<ScanResult> _filteredHistory = [];
   bool _isLoading = true;
+  String _query = '';
+  String _filter = 'all';
 
   @override
   void initState() {
@@ -25,21 +30,46 @@ class _HistoryScreenState extends State<HistoryScreen> {
     setState(() => _isLoading = true);
     try {
       final scans = await LocalDB.instance.recentScans(limit: 50);
-      _scanHistory = scans.map((s) => ScanResult.fromMap(s)).toList();
-      
-      // Add mocks if empty for demo purposes (as per request)
-      if (_scanHistory.isEmpty) {
-        _scanHistory = [
-           ScanResult.mockSafe(),
-           ScanResult.mockPhishing(),
-           ScanResult.mockSafe(),
-        ];
+      final local = scans.map((s) => ScanResult.fromMap(s)).toList();
+      final inboxRaw = await InboxApiService().getInbox();
+      final hazardRaw = await HazardApiService().getHazardEmails();
+      final remote = <ScanResult>[
+        ...inboxRaw.map(ScanResult.fromInboxApi),
+        ...hazardRaw.map(ScanResult.fromHazardApi),
+      ];
+
+      final merged = <String, ScanResult>{};
+      for (final item in [...local, ...remote]) {
+        final key = item.id.isEmpty
+            ? '${item.sender}-${item.subject}-${item.timestamp.toIso8601String()}'
+            : item.id;
+        final existing = merged[key];
+        if (existing == null || item.timestamp.isAfter(existing.timestamp)) {
+          merged[key] = item;
+        }
       }
+      _scanHistory = merged.values.toList()
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      _applyFilters();
     } catch (e) {
       print('History Load Error: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  void _applyFilters() {
+    final q = _query.trim().toLowerCase();
+    _filteredHistory = _scanHistory.where((item) {
+      final matchType = _filter == 'all' ||
+          (_filter == 'safe' && item.isSafe) ||
+          (_filter == 'threat' && !item.isSafe);
+      if (!matchType) return false;
+      if (q.isEmpty) return true;
+      return item.subject.toLowerCase().contains(q) ||
+          item.sender.toLowerCase().contains(q) ||
+          item.snippet.toLowerCase().contains(q);
+    }).toList();
   }
 
   @override
@@ -75,9 +105,47 @@ class _HistoryScreenState extends State<HistoryScreen> {
           SafeArea(
             child: _isLoading 
                 ? const Center(child: CircularProgressIndicator())
-                : _scanHistory.isEmpty
+                : _filteredHistory.isEmpty
                     ? _buildEmptyState()
-                    : _buildHistoryList(),
+                    : Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                            child: TextField(
+                              onChanged: (v) {
+                                setState(() {
+                                  _query = v;
+                                  _applyFilters();
+                                });
+                              },
+                              decoration: InputDecoration(
+                                hintText: 'Search by sender or subject',
+                                prefixIcon: const Icon(Icons.search),
+                                filled: true,
+                                fillColor: Theme.of(context).colorScheme.surface.withAlpha(50),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  borderSide: BorderSide.none,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Row(
+                              children: [
+                                _chip('All', 'all'),
+                                const SizedBox(width: 8),
+                                _chip('Safe', 'safe'),
+                                const SizedBox(width: 8),
+                                _chip('Threat', 'threat'),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Expanded(child: _buildHistoryList()),
+                        ],
+                      ),
           ),
         ],
       ),
@@ -107,12 +175,26 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
+  Widget _chip(String label, String value) {
+    final selected = _filter == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) {
+        setState(() {
+          _filter = value;
+          _applyFilters();
+        });
+      },
+    );
+  }
+
   Widget _buildHistoryList() {
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      itemCount: _scanHistory.length,
+      itemCount: _filteredHistory.length,
       itemBuilder: (context, index) {
-        final result = _scanHistory[index];
+        final result = _filteredHistory[index];
         final isSafe = result.isSafe;
         
         return Dismissible(
@@ -130,9 +212,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
           ),
           onDismissed: (direction) {
             setState(() {
-              _scanHistory.removeAt(index);
+              _scanHistory.removeWhere((r) => r.id == result.id);
+              _applyFilters();
             });
-            // Handle DB delete if implied
+            LocalDB.instance.deleteScanById(result.id);
           },
           child: GestureDetector(
             onTap: () => Navigator.pushNamed(context, '/result', arguments: result),
@@ -235,7 +318,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
             onPressed: () {
               setState(() {
                 _scanHistory.clear();
+                _applyFilters();
               });
+              LocalDB.instance.clearScanHistory();
               Navigator.of(context).pop();
             },
             child: const Text('Clear', style: TextStyle(color: Colors.red)),

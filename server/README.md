@@ -22,6 +22,15 @@ Inbound webhook notes:
   - `GET /api/quarantine/:id` — fetch metadata + raw payload for an item (requires admin token)
 - This is a privacy-first, minimal implementation intended for academic demonstrations. Consider encrypting quarantined raw data in production and/or using a secure event queue for processing.
 
+Google OAuth (Gmail sign-in):
+
+- Routes: `GET /auth/google`, `/auth/google/callback`, `/auth/google/status`, `/auth/google/logout`.
+- Requires `.env`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` (e.g. `http://localhost:3000/auth/google/callback`).
+- If you see **"Access blocked: ... has not completed the Google verification process"** (Error 403: access_denied):
+  - The OAuth app is in **Testing** mode. Only **Test users** added in Google Cloud Console can sign in.
+  - Fix: In [Google Cloud Console](https://console.cloud.google.com/) → your project → **APIs & Services** → **OAuth consent screen** → section **Test users** → **+ ADD USERS** → add the Gmail address(es) that should be allowed to sign in (e.g. your own). Save.
+  - After adding test users, try signing in again; no code changes needed.
+
 Running locally:
 
 - npm install

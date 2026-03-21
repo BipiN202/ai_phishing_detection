@@ -36,17 +36,33 @@ class ScanResult {
 
   /// From backend GET /api/inbox email shape: id, sender, subject, body, status, risk_score, explanation, timestamp
   factory ScanResult.fromInboxApi(Map<String, dynamic> map) {
+    final urls = (map['urls'] is List)
+        ? (map['urls'] as List).map((e) => e.toString()).toList()
+        : <String>[];
+    final explanation = map['explanation'] as String? ?? '';
+
     final body = map['body'] as String? ?? '';
     final timestampStr = map['timestamp'] as String? ?? DateTime.now().toIso8601String();
+    final riskScore = (map['risk_score'] as num?)?.toDouble() ?? 0;
+    
+    RiskLevel riskLevel;
+    if (riskScore >= 70) {
+      riskLevel = RiskLevel.phishing;
+    } else if (riskScore >= 40) {
+      riskLevel = RiskLevel.suspicious;
+    } else {
+      riskLevel = RiskLevel.safe;
+    }
+    
     return ScanResult(
       id: map['id'] as String? ?? '',
       subject: map['subject'] as String? ?? '(No Subject)',
       body: body,
       sender: map['sender'] as String? ?? 'Unknown',
-      riskLevel: RiskLevel.safe,
-      confidence: 1.0 - ((map['risk_score'] as num?)?.toDouble() ?? 0) / 100,
-      riskFactors: [],
-      suspiciousPhrases: [],
+      riskLevel: riskLevel,
+      confidence: riskScore > 0 ? riskScore / 100 : 1.0 - ((map['risk_score'] as num?)?.toDouble() ?? 0) / 100,
+      riskFactors: explanation.isNotEmpty ? [explanation] : [],
+      suspiciousPhrases: urls,
       timestamp: DateTime.tryParse(timestampStr) ?? DateTime.now(),
       snippet: body.length > 100 ? '${body.substring(0, 100)}...' : body,
     );
@@ -55,6 +71,9 @@ class ScanResult {
   /// From backend GET /api/hazard email shape: id, sender, subject, body, status, risk_score, explanation, timestamp
   /// Quarantined emails are marked as phishing/suspicious based on risk_score
   factory ScanResult.fromHazardApi(Map<String, dynamic> map) {
+    final urls = (map['urls'] is List)
+        ? (map['urls'] as List).map((e) => e.toString()).toList()
+        : <String>[];
     final body = map['body'] as String? ?? '';
     final timestampStr = map['timestamp'] as String? ?? DateTime.now().toIso8601String();
     final riskScore = (map['risk_score'] as num?)?.toDouble() ?? 0;
@@ -78,7 +97,7 @@ class ScanResult {
       riskLevel: riskLevel,
       confidence: riskScore / 100,
       riskFactors: explanation.isNotEmpty ? [explanation] : [],
-      suspiciousPhrases: [],
+      suspiciousPhrases: urls,
       timestamp: DateTime.tryParse(timestampStr) ?? DateTime.now(),
       snippet: body.length > 100 ? '${body.substring(0, 100)}...' : body,
     );

@@ -1,0 +1,38 @@
+﻿{
+  "isPhishing": true,
+  "risk": "phishing",
+  "score": 0.86,
+  "reason": "Brand impersonation: Mentions bank but sender domain is undefined; Urgency tactics: \"within 24 hours\"; Threat language: \"temporarily suspended\"",
+  "urls": [
+    "http://bank-verification-secure-login.com/verify"
+  ],
+  "typosquatting": [],
+  "impersonations": [
+    {
+      "brand": "bank",
+      "reason": "Mentions bank but sender domain is undefined",
+      "severity": "high"
+    },
+    {
+      "brand": "bank",
+      "reason": "Mentions bank but links to bank-verification-secure-login.com",
+      "severity": "high"
+    }
+  ],
+  "urgency": {
+    "urgencyScore": 1,
+    "threatScore": 0.4,
+    "urgencyMatches": [
+      "within 24 hours",
+      "immediately",
+      "Action Required",
+      "suspension",
+      "Failure to verify"
+    ],
+    "threatMatches": [
+      "temporarily suspended"
+    ]
+  },
+  "ml_result": null,
+  "detection_source": "heuristic"
+}

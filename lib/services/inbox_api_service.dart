@@ -1,6 +1,7 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart';
+import '../core/config/api_config.dart';
 
 /// Fetches the inbox (SAFE emails) from the backend GET /api/inbox.
 /// Uses same base URL as email sending: Android emulator 10.0.2.2:3000, else localhost:3000.
@@ -9,10 +10,7 @@ class InboxApiService {
   final String baseUrl;
 
   InboxApiService({String? baseUrl})
-      : baseUrl = baseUrl ??
-            (defaultTargetPlatform == TargetPlatform.android
-                ? 'http://10.0.2.2:3000'
-                : 'http://localhost:3000');
+      : baseUrl = baseUrl ?? ApiConfig.baseUrl;
 
   /// GET /api/inbox — returns list of emails that passed phishing check (SAFE).
   /// Response: { "emails": [ { id, sender, subject, body, status, risk_score, explanation, timestamp, ... } ] }

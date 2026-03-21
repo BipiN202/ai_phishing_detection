@@ -4,6 +4,7 @@ import '../../../../services/mail/mail_unified_manager.dart';
 import '../../../../services/hazard_api_service.dart';
 import '../../../../core/models/scan_result.dart';
 import '../../../../core/widgets/ui/glass_container.dart';
+import '../../../../database/local_db.dart';
 
 class HazardInboxScreen extends StatefulWidget {
   const HazardInboxScreen({super.key});
@@ -35,19 +36,34 @@ class _HazardInboxScreenState extends State<HazardInboxScreen> {
 
   Future<void> _loadHazardEmails() async {
     setState(() => _isLoading = true);
+    final List<ScanResult> combined = [];
     
     // Fetch quarantined emails from backend API
     final hazardService = HazardApiService();
     final hazardData = await hazardService.getHazardEmails();
     
     // Convert to ScanResult objects
-    final hazards = hazardData
-        .map((e) => ScanResult.fromHazardApi(e))
+    for (final e in hazardData) {
+      combined.add(ScanResult.fromHazardApi(e));
+    }
+
+    // Add local scans marked Hazard (from manual scan / history)
+    final allScans = await LocalDB.instance.recentScans(limit: 50);
+    final localHazard = allScans
+        .map((s) => ScanResult.fromMap(s))
+        .where((email) => !email.isSafe) // Anything suspicious or phishing
         .toList();
+        
+    for (final e in localHazard) {
+      if (!combined.any((x) => x.id == e.id)) combined.add(e);
+    }
+
+    // Sort by timestamp
+    combined.sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
     if (mounted) {
       setState(() {
-        _emails = hazards;
+        _emails = combined;
         _isLoading = false;
       });
     }
@@ -58,7 +74,7 @@ class _HazardInboxScreenState extends State<HazardInboxScreen> {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('HAZARD ZONE', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, letterSpacing: 2)),
+        title: const Text('UNSAFE MAIL', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, letterSpacing: 2)),
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -130,6 +146,32 @@ class _HazardInboxScreenState extends State<HazardInboxScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.7)),
                                   ),
+                                  if (email.riskFactors.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: Colors.red.withOpacity(0.2),
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(color: Colors.red.withOpacity(0.5)),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.info_outline, color: Colors.redAccent, size: 14),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              email.riskFactors.first,
+                                              style: const TextStyle(fontSize: 10, color: Colors.redAccent),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),

@@ -1,21 +1,76 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:convert';
+import 'package:workmanager/workmanager.dart';
 import 'core/theme/app_theme.dart';
+import 'core/models/scan_result.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/scan_email/presentation/scan_email_screen.dart';
 import 'features/scan_result/presentation/scan_result_screen.dart';
 import 'features/history/presentation/history_screen.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'screens/account_setup_screen.dart';
+import 'screens/email_provider_selection_screen.dart';
 import 'features/email_detail/presentation/email_detail_screen.dart';
 import 'features/dashboard/presentation/safe_inbox_screen.dart';
 import 'features/dashboard/presentation/hazard_inbox_screen.dart';
 import 'features/dashboard/presentation/data_analytics_screen.dart';
+import 'features/files/presentation/files_screen.dart';
+import 'services/notification/background_mail_poller.dart';
+import 'services/notification/local_notification_service.dart';
+import 'services/settings/app_settings_service.dart';
 
 // Global theme notifier for dark mode
 final themeNotifier = ValueNotifier<ThemeMode>(ThemeMode.system);
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb) {
+    await Workmanager().initialize(mailPollerCallbackDispatcher, isInDebugMode: false);
+  }
+  await LocalNotificationService.instance.init(onNotificationTap: _openEmailDetailFromPayload);
+  final notificationsEnabled = await AppSettingsService.notificationsEnabled();
+  if (!kIsWeb && notificationsEnabled) {
+    await Workmanager().registerPeriodicTask(
+      kBackgroundMailTask,
+      kBackgroundMailTask,
+      frequency: const Duration(minutes: 15),
+      existingWorkPolicy: ExistingWorkPolicy.replace,
+      initialDelay: const Duration(minutes: 1),
+    );
+  }
+
   runApp(const PhishingDetectorApp());
+
+  final launchPayload = await LocalNotificationService.instance.getLaunchPayload();
+  if (launchPayload != null && launchPayload.isNotEmpty) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openEmailDetailFromPayload(launchPayload);
+    });
+  }
+}
+
+void _openEmailDetailFromPayload(String payload) {
+  try {
+    final map = jsonDecode(payload) as Map<String, dynamic>;
+    final risk = (map['riskLevel'] ?? 'safe').toString().toLowerCase();
+    final level = risk == 'phishing' || risk == 'suspicious' ? RiskLevel.phishing : RiskLevel.safe;
+    final item = ScanResult(
+      id: (map['id'] ?? '').toString(),
+      subject: (map['subject'] ?? '(No Subject)').toString(),
+      body: (map['body'] ?? '').toString(),
+      sender: (map['sender'] ?? 'Unknown').toString(),
+      riskLevel: level,
+      confidence: ((map['confidence'] as num?)?.toDouble() ?? 0.0),
+      riskFactors: const [],
+      suspiciousPhrases: const [],
+      timestamp: DateTime.tryParse((map['timestamp'] ?? '').toString()) ?? DateTime.now(),
+      snippet: (map['snippet'] ?? '').toString(),
+    );
+
+    appNavigatorKey.currentState?.pushNamed('/email_detail', arguments: item);
+  } catch (_) {}
 }
 
 class PhishingDetectorApp extends StatelessWidget {
@@ -27,6 +82,7 @@ class PhishingDetectorApp extends StatelessWidget {
       valueListenable: themeNotifier,
       builder: (context, themeMode, _) {
         return MaterialApp(
+          navigatorKey: appNavigatorKey,
           title: 'AI Phishing Detector',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
@@ -34,6 +90,7 @@ class PhishingDetectorApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           home: const SplashScreen(), // Start with splash
           routes: {
+            '/provider_selection': (context) => const EmailProviderSelectionScreen(),
             '/dashboard': (context) => const DashboardScreen(),
             '/scan': (context) => const ScanEmailScreen(),
             '/result': (context) => const ScanResultScreen(),
@@ -44,6 +101,7 @@ class PhishingDetectorApp extends StatelessWidget {
             '/safe_inbox': (context) => const SafeInboxScreen(),
             '/hazard_inbox': (context) => const HazardInboxScreen(),
             '/data_analytics': (context) => const DataAnalyticsScreen(),
+            '/files': (context) => const FilesScreen(),
           },
         );
       },
@@ -86,9 +144,8 @@ class _SplashScreenState extends State<SplashScreen>
     await Future.delayed(const Duration(seconds: 2));
 
     if (mounted) {
-      // Always start at dashboard; Mailhooks inbox is available without
-      // external account setup.
-      Navigator.of(context).pushReplacementNamed('/dashboard');
+      // Navigate to provider selection screen to choose email system
+      Navigator.of(context).pushReplacementNamed('/provider_selection');
     }
   }
 
@@ -162,3 +219,4 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 }
+

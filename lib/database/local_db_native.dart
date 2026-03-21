@@ -115,6 +115,16 @@ class LocalDB {
     return await _db!.query('scans', orderBy: 'scanned_at DESC', limit: limit);
   }
 
+  Future<void> deleteScanById(String id) async {
+    if (_db == null) await init();
+    await _db!.delete('scans', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> clearScanHistory() async {
+    if (_db == null) await init();
+    await _db!.delete('scans');
+  }
+
   /// Insert or update an email record
   Future<void> upsertEmail({
     required String id,

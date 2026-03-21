@@ -2,10 +2,30 @@ import 'package:flutter/material.dart';
 import '../../../../core/models/scan_result.dart';
 import '../../../../core/widgets/ui/glass_container.dart';
 import '../../../../core/widgets/ui/neumorphic_button.dart';
+import '../../../../services/api/email_retest_service.dart';
 import '../../../../services/email_fetch_service.dart';
 
 class EmailDetailScreen extends StatelessWidget {
   const EmailDetailScreen({super.key});
+
+  Future<void> _retestEmail(BuildContext context, ScanResult email) async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Retesting email...')),
+    );
+    try {
+      final updated = await EmailRetestService.instance.retestEmail(email);
+      if (!context.mounted) return;
+      Navigator.pushNamed(context, '/result', arguments: updated);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Retest failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -167,7 +187,7 @@ class EmailDetailScreen extends StatelessWidget {
         child: Row(
           children: isSafe 
             ? [
-                Expanded(child: _actionButton(context, Icons.reply, 'Reply', () {})),
+                Expanded(child: _actionButton(context, Icons.verified, 'Retest', () => _retestEmail(context, email), color: Colors.blue)),
                 const SizedBox(width: 12),
                 Expanded(child: _actionButton(context, Icons.forward, 'Forward', () {})),
                 const SizedBox(width: 12),
@@ -216,6 +236,22 @@ class EmailDetailScreen extends StatelessWidget {
                 }, color: Colors.grey)),
               ]
             : [
+                 Expanded(
+                   child: NeumorphicButton(
+                     onPressed: () => _retestEmail(context, email),
+                     color: Colors.blueGrey,
+                     borderRadius: 12,
+                     child: const Row(
+                       mainAxisAlignment: MainAxisAlignment.center,
+                       children: [
+                         Icon(Icons.verified, color: Colors.white),
+                         SizedBox(width: 8),
+                         Text('RETEST', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                       ],
+                     ),
+                   ),
+                 ),
+                 const SizedBox(width: 12),
                  Expanded(
                    child: NeumorphicButton(
                      onPressed: () async {
@@ -275,12 +311,19 @@ class EmailDetailScreen extends StatelessWidget {
                      },
                      color: Colors.red,
                      borderRadius: 12,
-                     child: const Row(
+                    child: Row(
                        mainAxisAlignment: MainAxisAlignment.center,
                        children: [
-                         Icon(Icons.delete_forever, color: Colors.white),
-                         SizedBox(width: 8),
-                         Text('DELETE NOW', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        const Icon(Icons.delete_forever, color: Colors.white),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'DELETE NOW',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                          ),
+                        ),
                        ],
                      ),
                    ),
@@ -443,9 +486,8 @@ class _EmailBodySectionState extends State<_EmailBodySection> {
                 ),
               ),
               const SizedBox(height: 16),
-              SelectableText(
-                widget.email.body,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
+              _SafeTextRenderer(
+                text: widget.email.body,
               ),
             ],
           ],
@@ -536,6 +578,16 @@ class _RiskExplanationSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Backend separates multiple reasons with semicolons sometimes
+    final List<String> parsedFactors = [];
+    for (var factor in riskFactors) {
+      if (factor.contains(';') && factor.length > 20) {
+        parsedFactors.addAll(factor.split(';').map((s) => s.trim()).where((s) => s.isNotEmpty));
+      } else {
+        parsedFactors.add(factor);
+      }
+    }
+
     return GlassContainer(
       borderRadius: 20,
       padding: const EdgeInsets.all(20),
@@ -558,12 +610,12 @@ class _RiskExplanationSection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          ...riskFactors.map((factor) => Padding(
+          ...parsedFactors.map((factor) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('• ', style: TextStyle(color: Colors.orange)),
+                    const Text('• ', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
                     Expanded(
                       child: Text(
                         factor,
@@ -578,6 +630,97 @@ class _RiskExplanationSection extends StatelessWidget {
               )),
         ],
       ),
+    );
+  }
+}
+
+/// A custom text renderer that finds URLs in text and renders them safely as unclickable selectables
+/// with a visual warning indicator.
+class _SafeTextRenderer extends StatelessWidget {
+  final String text;
+
+  const _SafeTextRenderer({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    if (text.isEmpty) return const SizedBox.shrink();
+
+    // Basic URL matching regex
+    final RegExp urlRegex = RegExp(
+      r'(https?:\/\/[^\s]+)|(www\.[^\s]+)',
+      caseSensitive: false,
+    );
+
+    final Iterable<RegExpMatch> matches = urlRegex.allMatches(text);
+    if (matches.isEmpty) {
+      return SelectableText(
+        text,
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
+      );
+    }
+
+    final List<InlineSpan> spans = [];
+    int currentPosition = 0;
+
+    for (final RegExpMatch match in matches) {
+      // Add text before the match
+      if (match.start > currentPosition) {
+        spans.add(
+          TextSpan(
+            text: text.substring(currentPosition, match.start),
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
+          ),
+        );
+      }
+
+      // Add the matched URL styled as a hazard
+      final String urlText = match.group(0)!;
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.red.withOpacity(0.1),
+              border: Border.all(color: Colors.red.withOpacity(0.5)),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.link_off, color: Colors.red, size: 14),
+                const SizedBox(width: 4),
+                SelectableText(
+                  urlText,
+                  style: const TextStyle(
+                    color: Colors.red,
+                    decoration: TextDecoration.lineThrough,
+                    fontFamily: 'monospace',
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      currentPosition = match.end;
+    }
+
+    // Add any remaining text
+    if (currentPosition < text.length) {
+      spans.add(
+        TextSpan(
+          text: text.substring(currentPosition),
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
+        ),
+      );
+    }
+
+    return SelectableText.rich(
+      TextSpan(children: spans),
     );
   }
 }

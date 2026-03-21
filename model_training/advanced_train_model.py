@@ -410,11 +410,13 @@ def save_model_artifacts(models, tfidf, svd, feature_extractor, scaler, metrics)
     
     print("✓ Saved feature extractors")
     
-    # Save model configuration
+    # Save model configuration (include confusion matrix for reporting)
+    cm = metrics.get('confusion_matrix', [])
     config = {
         'model_type': 'Ensemble (LightGBM + XGBoost' + (' + CatBoost' if CATBOOST_AVAILABLE else '') + ')',
         'training_date': datetime.now().isoformat(),
         'metrics': metrics,
+        'confusion_matrix': [[int(x) for x in row] for row in cm] if cm else [],
         'feature_count': tfidf.max_features,
         'svd_components': svd.n_components,
         'models': list(models.keys())
