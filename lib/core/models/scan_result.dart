@@ -60,7 +60,8 @@ class ScanResult {
       body: body,
       sender: map['sender'] as String? ?? 'Unknown',
       riskLevel: riskLevel,
-      confidence: riskScore > 0 ? riskScore / 100 : 1.0 - ((map['risk_score'] as num?)?.toDouble() ?? 0) / 100,
+      // `confidence` is treated as phishing risk probability (0.0 - 1.0)
+      confidence: riskScore / 100,
       riskFactors: explanation.isNotEmpty ? [explanation] : [],
       suspiciousPhrases: urls,
       timestamp: DateTime.tryParse(timestampStr) ?? DateTime.now(),
@@ -105,6 +106,7 @@ class ScanResult {
 
   // DB Serialization
   factory ScanResult.fromMap(Map<String, dynamic> map) {
+    final explanation = map['explanation'] as String? ?? '';
     return ScanResult(
       id: map['id'] as String,
       subject: map['subject'] as String? ?? '(No Subject)', 
@@ -112,7 +114,7 @@ class ScanResult {
       sender: map['sender'] as String? ?? 'Unknown',
       riskLevel: _parseRisk(map['is_phishing']),
       confidence: (map['probability'] as num?)?.toDouble() ?? 0.0,
-      riskFactors: [], // Need to store these in DB if we want them back
+      riskFactors: explanation.isNotEmpty ? [explanation] : [],
       suspiciousPhrases: [],
       timestamp: DateTime.parse(map['scanned_at'] as String),
       snippet: (map['message'] as String? ?? '').length > 100 

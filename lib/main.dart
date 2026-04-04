@@ -36,7 +36,7 @@ void main() async {
       kBackgroundMailTask,
       kBackgroundMailTask,
       frequency: const Duration(minutes: 15),
-      existingWorkPolicy: ExistingWorkPolicy.replace,
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.replace,
       initialDelay: const Duration(minutes: 1),
     );
   }

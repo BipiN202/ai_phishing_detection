@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import '../../../../database/local_db.dart';
-import '../../../../core/models/scan_result.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/widgets/ui/glass_container.dart';
 import '../../../../core/widgets/ui/animated_ring.dart';
 import '../../compose/presentation/compose_screen.dart';
 import '../../history/presentation/history_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../../../services/mail/mail_unified_manager.dart';
+import '../../../../services/hazard_api_service.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -16,14 +16,14 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  // State
-  List<ScanResult> _emails = [];
   int _selectedIndex = 0; 
+  int _unsafeCount = 0;
+  DateTime? _lastHazardFetch;
   
   @override
   void initState() {
     super.initState();
-    _loadEmails();
+    _loadHazardCount();
     MailUnifiedManager.instance.fetchInbox(maxResults: 30);
     MailUnifiedManager.instance.watchForNewEmails();
   }
@@ -34,28 +34,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
   
-  Future<void> _loadEmails() async {
-    // Logic remains same, just fetching data for status
+  Future<void> _loadHazardCount() async {
     try {
-      final scans = await LocalDB.instance.recentScans(limit: 10);
-      final localResults = scans.map((s) => ScanResult.fromMap(s)).toList();
-      
-      if (mounted) {
-        setState(() {
-          _emails = localResults;
-        });
-      }
-    } catch (e) {
-      print('Dashboard load error: $e');
+      final hazardRaw = await HazardApiService().getHazardEmails();
+      if (!mounted) return;
+      setState(() {
+        _unsafeCount = hazardRaw.length;
+        _lastHazardFetch = DateTime.now();
+      });
+    } catch (_) {
+      // If the backend is unreachable, we still show the UI using the last known timestamp.
+      if (!mounted) return;
+      setState(() {
+        _lastHazardFetch ??= DateTime.now();
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Determine status
-    final threatCount = _emails.where((e) => e.riskLevel == RiskLevel.phishing || e.riskLevel == RiskLevel.suspicious).length;
-    final isSystemSafe = threatCount == 0;
-    
     // Background Gradient
     return Scaffold(
       extendBody: true,
@@ -98,7 +95,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // 3. Content
           SafeArea(
             child: _selectedIndex == 0
-                ? _buildHomeContent(isSystemSafe, threatCount)
+                ? _buildHomeContent(_unsafeCount)
                 : _selectedIndex == 1
                     ? const HistoryScreen()
                     : const SettingsScreen(),
@@ -111,7 +108,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildHomeContent(bool isSystemSafe, int threatCount) {
+  Widget _buildHomeContent(int unsafeCount) {
+    final lastCheck = _lastHazardFetch ?? DateTime.now();
+    final timeLabel = DateFormat.Hm().format(lastCheck.toLocal());
+
+    // LOW: 0, MEDIUM: 1-3, HIGH: >3
+    final bool isLow = unsafeCount == 0;
+    final bool isMedium = unsafeCount >= 1 && unsafeCount <= 3;
+
+    final Color riskColor = isLow
+        ? const Color(0xFF2ECC71)
+        : (isMedium ? Colors.amber : const Color(0xFFE74C3C));
+    final String riskLabel = isLow ? 'LOW' : (isMedium ? 'MEDIUM' : 'HIGH');
+    final IconData riskIcon =
+        isLow ? Icons.verified : (isMedium ? Icons.warning_amber_outlined : Icons.report_problem_outlined);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       child: Column(
@@ -148,25 +159,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
           // Status Ring
           AnimatedRing(
-            isSafe: isSystemSafe,
+            isSafe: isLow,
             size: 260,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  isSystemSafe ? Icons.check_circle_outline : Icons.gpp_bad_outlined,
+                  riskIcon,
                   size: 50,
-                  color: isSystemSafe ? const Color(0xFF2ECC71) : const Color(0xFFE74C3C),
+                  color: riskColor,
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  isSystemSafe ? 'System Safe' : 'Threats Found',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  'RISK: $riskLabel',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(color: riskColor),
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  isSystemSafe ? 'Last scan: Just now' : '$threatCount issues detected',
+                  'Unsafe: $unsafeCount • Checked: $timeLabel',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 12),
+                  textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 20),
                 

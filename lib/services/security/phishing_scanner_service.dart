@@ -53,6 +53,11 @@ class PhishingScannerService {
       'domains': ['paypal.com'],
       'typos': ['paypel', 'paypaI']
     },
+    'github': {
+      'keywords': ['github'],
+      'domains': ['github.com', 'github.io'],
+      'typos': ['githb', 'gith-ub', 'github-secure'],
+    },
     'bank': {
       'keywords': ['bank', 'chase', 'wells fargo', 'bofa', 'citibank'],
       'domains': ['chase.com', 'wellsfargo.com', 'bankofamerica.com', 'citi.com'],
@@ -265,6 +270,20 @@ class PhishingScannerService {
     return null;
   }
 
+  /// True if any URL host matches this brand's real domains (e.g. body contains https://github.com/...).
+  bool _urlsTouchLegitimateBrandDomain(List<String> urls, List<dynamic> legitDomainsRaw) {
+    final legitDomains = legitDomainsRaw.map((e) => e.toString()).toList();
+    if (legitDomains.isEmpty) return false;
+    for (final u in urls) {
+      final domain = _extractDomain(u);
+      if (domain.isEmpty) continue;
+      for (final legit in legitDomains) {
+        if (domain == legit || domain.endsWith('.$legit')) return true;
+      }
+    }
+    return false;
+  }
+
   /// Brand Impersonation logic
   List<String> _checkBrandImpersonation(String text, String fromEmail, List<String> urls) {
      final impersonations = <String>[];
@@ -272,6 +291,7 @@ class PhishingScannerService {
      for (var brandEntry in _brandDatabase.entries) {
         final brand = brandEntry.key;
         final brandData = brandEntry.value;
+        final brandDomains = brandData['domains'] as List<String>;
 
         // Check if brand is mentioned
         bool mentionsBrand = false;
@@ -290,14 +310,16 @@ class PhishingScannerService {
 
             // Check if sender domain is legit
             bool isLegitSender = false;
-            for (final legit in brandData['domains'] as List<String>) {
+            for (final legit in brandDomains) {
                if (senderDomain == legit || senderDomain.endsWith('.$legit')) {
                    isLegitSender = true;
                    break;
                }
             }
 
-            if (!isLegitSender && senderDomain.isNotEmpty) {
+            final hasRealBrandLink = _urlsTouchLegitimateBrandDomain(urls, brandDomains);
+
+            if (!isLegitSender && senderDomain.isNotEmpty && !hasRealBrandLink) {
                  impersonations.add('Mentions $brand but sender domain is $senderDomain');
             }
 
@@ -307,7 +329,7 @@ class PhishingScannerService {
                 if (domain.isEmpty) continue;
 
                 bool isLegitUrl = false;
-                for (final legit in brandData['domains'] as List<String>) {
+                for (final legit in brandDomains) {
                    if (domain == legit || domain.endsWith('.$legit')) {
                        isLegitUrl = true;
                        break;

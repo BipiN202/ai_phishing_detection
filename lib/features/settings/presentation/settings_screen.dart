@@ -111,7 +111,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         kBackgroundMailTask,
         kBackgroundMailTask,
         frequency: const Duration(minutes: 15),
-        existingWorkPolicy: ExistingWorkPolicy.replace,
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.replace,
         initialDelay: const Duration(minutes: 1),
       );
     } else {

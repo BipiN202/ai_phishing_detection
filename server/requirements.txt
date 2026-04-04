@@ -1,4 +1,5 @@
 flask
+flask-cors
 lightgbm
 scikit-learn
 numpy

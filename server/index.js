@@ -247,6 +247,50 @@ app.post('/api/retest-email', async (req, res) => {
   }
 });
 
+// POST /api/migrate-email-to-safe — mark stored email SAFE (e.g. after local retest with no threat)
+app.post('/api/migrate-email-to-safe', (req, res) => {
+  try {
+    const { id, risk_score, explanation } = req.body || {};
+    if (!id || typeof id !== 'string') {
+      return res.status(400).json({ error: 'validation_failed', message: 'id required' });
+    }
+    const existing = listEmailRecords().find((e) => e.id === id);
+    if (!existing) {
+      // 422 (not 404): avoids looking like "route missing" in browser devtools
+      return res.status(422).json({
+        error: 'email_not_found',
+        message: 'No stored email with this id; migrate only applies to mailhook records on this server',
+      });
+    }
+    const rs =
+      risk_score != null && !Number.isNaN(Number(risk_score))
+        ? Math.max(0, Math.min(100, Number(risk_score)))
+        : 0;
+    const expl =
+      explanation != null && String(explanation).trim() !== ''
+        ? String(explanation)
+        : (existing.explanation || '');
+    const updated = {
+      ...existing,
+      status: 'SAFE',
+      risk_score: rs,
+      explanation: expl,
+      retested_at: new Date().toISOString(),
+    };
+    saveEmailRecord(updated);
+    return res.status(200).json({
+      ok: true,
+      id,
+      status: 'SAFE',
+      risk_score: rs,
+      explanation: expl,
+    });
+  } catch (err) {
+    console.error('Error processing /api/migrate-email-to-safe:', err && err.message);
+    return res.status(500).json({ error: 'internal_error' });
+  }
+});
+
 // Protected admin endpoints to inspect quarantined items (requires WEBHOOK_ADMIN_TOKEN)
 app.get('/api/quarantine', (req, res) => {
   const token = process.env.WEBHOOK_ADMIN_TOKEN;

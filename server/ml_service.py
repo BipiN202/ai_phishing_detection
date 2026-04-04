@@ -36,7 +36,7 @@ def load_models():
         print(f"Loading SVD transformer from {svd_path}")
         svd_transformer = joblib.load(svd_path)
         
-        print("✓ All models loaded successfully")
+        print("OK: All models loaded successfully")
         return True
     except Exception as e:
         print(f"Error loading models: {e}")
@@ -128,8 +128,8 @@ if __name__ == '__main__':
     
     if load_models():
         port = int(os.environ.get('ML_SERVICE_PORT', 5000))
-        print(f"✓ ML service starting on port {port}")
+        print(f"ML service starting on port {port}")
         app.run(host='0.0.0.0', port=port, debug=False)
     else:
-        print("✗ Failed to load models. Exiting.")
+        print("Failed to load models. Exiting.")
         sys.exit(1)

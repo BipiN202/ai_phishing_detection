@@ -13,9 +13,47 @@ class EmailDetailScreen extends StatelessWidget {
       const SnackBar(content: Text('Retesting email...')),
     );
     try {
-      final updated = await EmailRetestService.instance.retestEmail(email);
+      final outcome = await EmailRetestService.instance.retestEmail(email);
       if (!context.mounted) return;
-      Navigator.pushNamed(context, '/result', arguments: updated);
+
+      final wasUnsafe = !email.isSafe;
+      final migration = outcome.safeMigration;
+      if (wasUnsafe && migration != null) {
+        if (migration.syncedToServer) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text(
+                'No serious threat found on retest. This message was moved to Safe mail '
+                'and removed from Unsafe. Inboxes have been refreshed.',
+              ),
+              backgroundColor: Colors.green.shade800,
+              duration: const Duration(seconds: 6),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        } else {
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Retest looks safe'),
+              content: const Text(
+                'The retest did not find a serious threat, but the server could not be updated '
+                '(offline, missing email id on the server, or an old backend). '
+                'Unsafe mail may still list this message until the backend is running and can sync.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+        }
+      }
+
+      if (!context.mounted) return;
+      Navigator.pushNamed(context, '/result', arguments: outcome.result);
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -687,17 +725,21 @@ class _SafeTextRenderer extends StatelessWidget {
               borderRadius: BorderRadius.circular(4),
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Icon(Icons.link_off, color: Colors.red, size: 14),
                 const SizedBox(width: 4),
-                SelectableText(
-                  urlText,
-                  style: const TextStyle(
-                    color: Colors.red,
-                    decoration: TextDecoration.lineThrough,
-                    fontFamily: 'monospace',
-                    fontSize: 13,
+                Expanded(
+                  child: SelectableText(
+                    urlText,
+                    maxLines: 6,
+                    style: const TextStyle(
+                      color: Colors.red,
+                      decoration: TextDecoration.lineThrough,
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      height: 1.35,
+                    ),
                   ),
                 ),
               ],

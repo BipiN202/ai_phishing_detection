@@ -157,6 +157,22 @@ function checkTyposquatting(domain) {
 }
 
 /**
+ * True if any extracted URL host matches this brand's real domains (e.g. github.com link in body).
+ * Stops false positives when the only "mention" of a brand comes from a legitimate share link.
+ */
+function urlListTouchesLegitimateBrandDomain(urls, legitimateDomains) {
+  if (!legitimateDomains || legitimateDomains.length === 0) return false;
+  for (const urlStr of urls) {
+    const domain = domainFromUrl(urlStr);
+    if (!domain) continue;
+    if (legitimateDomains.some(d => domain === d || domain.endsWith('.' + d))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Check for brand impersonation
  */
 function checkBrandImpersonation(text, senderEmail, urls) {
@@ -174,7 +190,10 @@ function checkBrandImpersonation(text, senderEmail, urls) {
         senderDomain === d || senderDomain?.endsWith('.' + d)
       );
       
-      if (!isLegitSender) {
+      const hasRealBrandLink = urlListTouchesLegitimateBrandDomain(urls, data.legitimate_domains);
+
+      // Do not flag "mentions PayPal but sender is gmail" when body only cites the brand via a real paypal.com link
+      if (!isLegitSender && !hasRealBrandLink) {
         impersonations.push({
           brand,
           reason: `Mentions ${brand} but sender domain is ${senderDomain}`,

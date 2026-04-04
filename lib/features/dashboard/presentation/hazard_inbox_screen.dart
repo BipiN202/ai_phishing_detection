@@ -101,6 +101,14 @@ class _HazardInboxScreenState extends State<HazardInboxScreen> {
                   itemCount: _emails.length,
                   itemBuilder: (context, index) {
                     final email = _emails[index];
+                    final riskPct = (email.confidence * 100).clamp(0, 100);
+                    final explanation = email.riskFactors.isNotEmpty ? email.riskFactors.first : '';
+                    final lower = explanation.toLowerCase();
+                    final tags = <String>[
+                      if (lower.contains('impersonation')) 'IMPERSONATION',
+                      if (lower.contains('urgent') || lower.contains('urgency')) 'URGENCY',
+                      if (lower.contains('link') || lower.contains('url')) 'SUSPICIOUS LINK',
+                    ];
                     return GestureDetector(
                       onTap: () => Navigator.pushNamed(context, '/email_detail', arguments: email),
                       child: GlassContainer(
@@ -133,7 +141,7 @@ class _HazardInboxScreenState extends State<HazardInboxScreen> {
                                           color: Colors.red,
                                           borderRadius: BorderRadius.circular(4)
                                         ),
-                                        child: const Text('RISK', style: TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold)),
+                                        child: Text('Risk: ${riskPct.toStringAsFixed(0)}%', style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold)),
                                       ),
                                     ],
                                   ),
@@ -146,30 +154,25 @@ class _HazardInboxScreenState extends State<HazardInboxScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.7)),
                                   ),
-                                  if (email.riskFactors.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: Colors.red.withOpacity(0.2),
-                                        borderRadius: BorderRadius.circular(4),
-                                        border: Border.all(color: Colors.red.withOpacity(0.5)),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(Icons.info_outline, color: Colors.redAccent, size: 14),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              email.riskFactors.first,
-                                              style: const TextStyle(fontSize: 10, color: Colors.redAccent),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                  if (tags.isNotEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      children: tags.map((t) {
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                          decoration: BoxDecoration(
+                                            color: Colors.red.withOpacity(0.18),
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(color: Colors.red.withOpacity(0.45)),
                                           ),
-                                        ],
-                                      ),
+                                          child: Text(
+                                            t,
+                                            style: const TextStyle(fontSize: 10, color: Colors.redAccent, fontWeight: FontWeight.w800),
+                                          ),
+                                        );
+                                      }).toList(),
                                     ),
                                   ],
                                 ],

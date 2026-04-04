@@ -1,0 +1,118 @@
+Running Gradle task 'assembleRelease'...                        
+flutter : e: file:///C:/Users
+/DELL/AppData/Local/Pub/Cache
+/hosted/pub.dev/workmanager-0
+.5.2/android/src/main/kotlin/
+dev/fluttercommunity/workmana
+ger/BackgroundWorker.kt:14:44
+ Unresolved reference 'shim'.
+At line:1 char:1
++ flutter build apk 
+--release > build_out.txt 
+2>&1
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo           
+   : NotSpecified: (e: file  
+  :///C:/U...ference 'shim   
+ '.:String) [], RemoteExc    
+eption
+    + FullyQualifiedErrorId  
+   : NativeCommandError
+ 
+e: file:///C:/Users/DELL/AppD
+ata/Local/Pub/Cache/hosted/pu
+b.dev/workmanager-0.5.2/andro
+id/src/main/kotlin/dev/flutte
+rcommunity/workmanager/Backgr
+oundWorker.kt:98:55 
+Unresolved reference 
+'registerWith'.
+e: file:///C:/Users/DELL/AppD
+ata/Local/Pub/Cache/hosted/pu
+b.dev/workmanager-0.5.2/andro
+id/src/main/kotlin/dev/flutte
+rcommunity/workmanager/Backgr
+oundWorker.kt:98:68 
+Unresolved reference 
+'ShimPluginRegistry'.
+e: file:///C:/Users/DELL/AppD
+ata/Local/Pub/Cache/hosted/pu
+b.dev/workmanager-0.5.2/andro
+id/src/main/kotlin/dev/flutte
+rcommunity/workmanager/Workma
+nagerPlugin.kt:35:52 
+Unresolved reference 
+'PluginRegistrantCallback'.
+e: file:///C:/Users/DELL/AppD
+ata/Local/Pub/Cache/hosted/pu
+b.dev/workmanager-0.5.2/andro
+id/src/main/kotlin/dev/flutte
+rcommunity/workmanager/Workma
+nagerPlugin.kt:38:52 
+Unresolved reference 
+'Registrar'.
+e: file:///C:/Users/DELL/AppD
+ata/Local/Pub/Cache/hosted/pu
+b.dev/workmanager-0.5.2/andro
+id/src/main/kotlin/dev/flutte
+rcommunity/workmanager/Workma
+nagerPlugin.kt:40:49 
+Unresolved reference 
+'context'.
+e: file:///C:/Users/DELL/AppD
+ata/Local/Pub/Cache/hosted/pu
+b.dev/workmanager-0.5.2/andro
+id/src/main/kotlin/dev/flutte
+rcommunity/workmanager/Workma
+nagerPlugin.kt:40:70 
+Unresolved reference 
+'messenger'.
+e: file:///C:/Users/DELL/AppD
+ata/Local/Pub/Cache/hosted/pu
+b.dev/workmanager-0.5.2/andro
+id/src/main/kotlin/dev/flutte
+rcommunity/workmanager/Workma
+nagerPlugin.kt:41:23 
+Unresolved reference 
+'addViewDestroyListener'.
+e: file:///C:/Users/DELL/AppD
+ata/Local/Pub/Cache/hosted/pu
+b.dev/workmanager-0.5.2/andro
+id/src/main/kotlin/dev/flutte
+rcommunity/workmanager/Workma
+nagerPlugin.kt:49:80 
+Unresolved reference 
+'PluginRegistrantCallback'.
+
+FAILURE: Build failed with 
+an exception.
+
+* What went wrong:
+Execution failed for task ':w
+orkmanager:compileReleaseKotl
+in'.
+> A failure occurred while 
+executing org.jetbrains.kotli
+n.compilerRunner.GradleCompil
+erRunnerWithWorkers$GradleKot
+linCompilerWorkAction
+   > Compilation error. See 
+log for more details
+
+* Try:
+> Run with --stacktrace 
+option to get the stack 
+trace.
+> Run with --info or --debug 
+option to get more log 
+output.
+> Run with --scan to get 
+full insights.
+> Get more help at 
+https://help.gradle.org.
+
+BUILD FAILED in 21s
+Running Gradle task 'assembleRelease'...                           21.8s
+Gradle task assembleRelease 
+failed with exit code 1

@@ -47,7 +47,7 @@ class _SafeInboxScreenState extends State<SafeInboxScreen> {
 
     if (mounted) {
       setState(() {
-        _emails = combined.isEmpty ? [ScanResult.mockSafe()] : combined;
+        _emails = combined;
         _isLoading = false;
       });
     }
@@ -117,6 +117,8 @@ class _SafeInboxScreenState extends State<SafeInboxScreen> {
                         itemCount: _emails.length,
                         itemBuilder: (context, index) {
                           final email = _emails[index];
+                          final riskPct = (email.confidence * 100).clamp(0, 100);
+                          final explanation = email.riskFactors.isNotEmpty ? email.riskFactors.first : '';
                           return GestureDetector(
                             onTap: () => Navigator.pushNamed(context, '/email_detail', arguments: email),
                             child: GlassContainer(
@@ -151,9 +153,26 @@ class _SafeInboxScreenState extends State<SafeInboxScreen> {
                                                 overflow: TextOverflow.ellipsis,
                                               )
                                             ),
-                                            Text(
-                                              "${email.timestamp.hour}:${email.timestamp.minute.toString().padLeft(2,'0')}",
-                                              style: Theme.of(context).textTheme.bodySmall,
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.green.withOpacity(0.15),
+                                                    borderRadius: BorderRadius.circular(12),
+                                                  ),
+                                                  child: const Text(
+                                                    'SAFE',
+                                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.green),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  "${email.timestamp.hour}:${email.timestamp.minute.toString().padLeft(2,'0')}",
+                                                  style: Theme.of(context).textTheme.bodySmall,
+                                                ),
+                                              ],
                                             ),
                                           ],
                                         ),
@@ -165,11 +184,24 @@ class _SafeInboxScreenState extends State<SafeInboxScreen> {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         const SizedBox(height: 4),
-                                        Text(
-                                          email.snippet, 
-                                          maxLines: 2, 
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context).textTheme.bodySmall,
+                                        Row(
+                                          children: [
+                                            Text(
+                                              'Risk: ${riskPct.toStringAsFixed(0)}%',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w800),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                explanation.isNotEmpty ? explanation : email.snippet,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context).textTheme.bodySmall,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),
